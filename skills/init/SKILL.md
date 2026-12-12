@@ -15,7 +15,8 @@ WHY:  aikit ships a method, not templates. Everything project-specific is read
       from one config at runtime, which is why an aikit upgrade changes nothing
       in a project. That only holds if the config is right — so this skill ends
       by running the things it configured, not by declaring success.
-HOW:  §1 look, §2 ask, §3 write, §4 the harness, §5 prove it.
+HOW:  §1 look, §2 ask, §3 write (and scaffold `spec/`), §4 the harness,
+      §5 prove it.
 -->
 
 ## 1. Look before asking
@@ -40,9 +41,17 @@ sitting in `Makefile` wastes the owner's attention on the wrong questions.
   file that does not exist is worse than an absent key, because a reviewer told
   to read it will report the missing file instead of reviewing the diff. The
   project's `CLAUDE.md`, if it has one, carries the conventions instead.
-- **A plan.** `docs/PLAN.md`, `PLAN.md`, `ROADMAP.md`. If one exists, read its
-  wording and take `plan.markers` from what it actually says. Never impose the
-  defaults on a plan that already has its own words.
+- **A plan.** `spec/PLAN.md`, `docs/PLAN.md`, `PLAN.md`, `ROADMAP.md`. If one
+  exists, read its wording and take `plan.markers` from what it actually says.
+  Never impose the defaults on a plan that already has its own words. Note how
+  long it is: a single file of thousands of lines is the case §2 offers to
+  split.
+- **A spec.** `*.c4` files or `likec4` in a `package.json` (diagrams already
+  drawn); an OpenAPI file, or a framework that generates one (FastAPI, NestJS
+  with `@nestjs/swagger`, springdoc, a `swag`/`utoipa`-style annotation); an
+  ADR folder; how test names are written, and whether they already carry IDs
+  like `BT-4:`. Map the top-level source directories to the containers a
+  diagram would show.
 - **An acceptance harness — which the security audit reuses.** Does anything
   already bring up a disposable stand — `scripts/e2e/`, a compose file with a
   test profile, a `stand.sh`? The same stand serves both `acceptance` and
@@ -62,6 +71,29 @@ do not ask it again. Batch what remains. Typically:
   `acceptance.model` exist, but they are a tuning decision for a project that
   has watched its own runs, not an opening question — leave them out and let
   every agent inherit.
+- **Whether the owner wants scenario diagrams** (`spec.c4`) — optional, like
+  acceptance. Ask it as what it buys: "do you want to read how each scenario
+  works as a LikeC4 diagram — every case, step by step — instead of reading the
+  code?". A library or a small CLI usually says no. If yes: which features to
+  start with, and a short rule-ID prefix for each (`BT` for Bonus Time).
+- **Where the API contract comes from**, if the project has an API:
+  `generated` from the code (name the command that writes it, or propose one
+  for the stack you found), `contract-first` (a hand-written file the code must
+  match), or none. Contract and diagrams are independent: either can exist
+  without the other.
+- **The spec gates**, only if diagrams are wanted: does the owner approve each
+  milestone's scenarios before the build (`spec.gates.draft: owner`, the
+  default — autopilot waits for them), and read the final spec before each
+  milestone closes (`spec.gates.final`, default `auto` — written down, not
+  waited for)?
+- **The product, in five to ten lines**, unless `CLAUDE.md` already says it:
+  what it is, who uses it, what is deliberately out of scope. It goes into
+  `CLAUDE.md`, not a file of its own — every agent loads `CLAUDE.md` already,
+  and the acceptance agent needs exactly this to tell a deliberate omission
+  from a bug.
+- **An existing long plan**: offer to split it into one file per milestone
+  (`plan` skill, §0), and to move `docs/PLAN.md` to `spec/PLAN.md`. Both are the
+  owner's call; a "no" keeps the current path through `plan.path`.
 - Whether acceptance is wanted at all right now. It is the expensive half, and
   a project with no interface does not need it yet — `acceptance` can be left
   out of the config entirely and added later.
@@ -87,6 +119,27 @@ to edit a file you were told to write once —
 read it before writing, and write only the keys this project actually needs.
 Omitting the whole `acceptance` block — or the `security` block — is a valid,
 common configuration; either can be added later without touching anything else.
+
+**The project's own documents live in `spec/`**: `plan.path: spec/PLAN.md`,
+`plan.milestones: spec/milestones`, `tracker: spec/tracker` for a new project.
+A project that already has its plan and tracker elsewhere keeps their paths
+unless the owner agreed to move them in §2.
+
+**With a `spec` block**, scaffold what it names — only what it names:
+
+- `spec/decisions/` (empty is fine) and, when diagrams are wanted,
+  `<spec.c4>/system.c4` with the containers you mapped in §1, each with
+  `metadata { path '…' }`, plus an empty `<spec.c4>/screens/`. No scenarios: the
+  first milestone's draft draws them. The format is `$AIKIT/docs/spec-format.md`.
+- `likec4` as a dev dependency (`npm i -D likec4`) when the project has a
+  `package.json`; otherwise set `spec.likec4` to a command that runs it
+  (`npx -y likec4@<version>`). Say which you did.
+- **The "Product" section at the top of `CLAUDE.md`**, from the owner's answer.
+  Create `CLAUDE.md` if there is none; never rewrite what else it says.
+
+**Do not put `bin/spec check` in any `verify` command.** It runs once per
+milestone, after the build; mid-build the code and the approved scenarios
+disagree by design, and a verify that fails on that would block every step.
 
 Add `evidence` (default `.acceptance`) to `.gitignore`. Screenshots and tree
 dumps must never enter the repository — they swell it and leave nothing
@@ -223,7 +276,25 @@ milestones later.
    has to reach exit 0 first — a gate that cannot fail is not a gate, and only
    the two runs disagreeing proves this one can.
 
+7. If there is a `spec` block: build the check command exactly as the `spec`
+   skill §1 does and run it with `--mode draft` — it must exit 0 (with
+   diagrams, that proves LikeC4 runs and the skeleton compiles). Run it once
+   with `--mode final` and show the result: on an existing codebase its
+   warnings are the honest starting state, not something to fix now. Then
+   prove the freeze, in this repo:
+   ```bash
+   "$AIKIT/bin/spec" freeze probe --guard <spec.c4 or spec.decisions>
+   printf '{"cwd":"%s","tool_input":{"file_path":"%s/x.c4"}}' "$PWD" "<that guard>" \
+     | "$AIKIT/bin/spec" hook          # → a JSON line with "permissionDecision": "deny"
+   "$AIKIT/bin/spec" thaw
+   printf '{"cwd":"%s","tool_input":{"file_path":"%s/x.c4"}}' "$PWD" "<that guard>" \
+     | "$AIKIT/bin/spec" hook          # → nothing: thawed, allowed
+   ```
+   The hook itself ships with the plugin and needs no setup — after the restart
+   the install section asks for.
+
 Then tell the owner what was written, what they still need to fill in, and the
 one command that starts real work: `/aikit:plan` for a new plan,
 `/aikit:autopilot` when a plan is already approved, or `/aikit:security-audit`
-to audit a running stand.
+to audit a running stand. With diagrams: `npx likec4 start <spec.c4>` opens
+them.

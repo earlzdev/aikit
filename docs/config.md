@@ -25,7 +25,11 @@ version: 1
 language: ru            # ru | en
 
 plan:
-  path: docs/PLAN.md
+  path: spec/PLAN.md
+  # Optional. Set it and PLAN.md becomes an index, with each milestone in its
+  # own file here (`M3.md`; closed ones under `done/`). Omit it and every
+  # milestone is a section of `path`. See the `plan` skill, §0.
+  milestones: spec/milestones
   # The plan is prose a human reads, so its section markers are words, and
   # words differ per project. aikit never hardcodes them.
   markers:
@@ -49,7 +53,7 @@ plan:
 # one. `/aikit:init` prints the version it resolved so you can tell.
 # plugin_root: /Users/you/.claude/plugins/cache/aikit/aikit/0.4.0
 
-tracker: docs/tracker   # per-milestone artefacts, committed
+tracker: spec/tracker   # per-milestone artefacts, committed
 evidence: .acceptance   # screenshots and dumps, NOT committed (gitignore it)
 
 # How this project proves itself. One entry per zone; a zone is a path set
@@ -125,6 +129,24 @@ acceptance:
   # a file nobody edited — `verdict tree --show` names what is dirty.
   tripwire_ignore: ["__pycache__", "*.pyc"]
 
+# Optional. The diagrams the owner reads instead of the code, and what they
+# are checked against. Omit the whole block and no spec phase exists. Format
+# and example: docs/spec-format.md.
+spec:
+  c4: spec/c4                        # LikeC4 sources; omit for no diagrams
+  likec4: "npx --no-install likec4"  # how to run the LikeC4 CLI
+  contract:
+    source: generated                # generated | contract-first
+    file: spec/contract/openapi.yaml # OpenAPI, JSON or block-style YAML
+    cmd: "npm run openapi"           # generated only: writes `file`
+  decisions: spec/decisions          # ADRs
+  prefixes: ["BT"]                   # rule-ID prefixes: BT-4 = Bonus Time, rule 4
+  tests: ["tests/**/*.test.ts"]      # where test names carry rule IDs
+  strict: false                      # true: open questions fail the final check
+  gates:
+    draft: owner                     # owner | auto — approve scenarios before the build
+    final: auto                      # owner | auto — read the final spec before close
+
 git:
   main: main
   branch_prefix: "task/"
@@ -190,6 +212,16 @@ count. Keep it short. Every entry here is a place the tripwire stops watching.
 reader could learn from this block WHICH FILES changed, it is over-specified
 and the acceptance phase is worth less.
 
+**`spec`** — the spec is frozen while a milestone is built and reconciled once
+after its last step, so `bin/spec check` belongs in **no** `verify` command:
+mid-build, code and the approved scenarios disagree by design. `spec.tests`
+should match test files only — a rule ID found in a source file does not count
+as a test. `spec.gates.draft: owner` is what makes an autopilot run wait for
+the owner at every milestone; set it to `auto` for a run that must not stop,
+and the draft is then reviewed after the fact, in
+`<tracker>/<milestone>/spec-review.md`. A generated contract is committed: its
+diff is what the owner reads instead of the routes.
+
 ## Codex runtime overrides
 
 Codex reuses this configuration and its existing zones, evidence, stand and
@@ -217,7 +249,9 @@ paths, agent isolation, and local snapshot reviews without commits.
 
 ## What aikit does NOT read
 
-No key points at source files, module names, or a diff. The acceptance agent
-could read the source — a shell alone is enough — but nothing here tells it
+No key the acceptance agent is handed points at source files, module names, or
+a diff. (`spec.tests` and the diagrams' `metadata { path }` do name code — they
+are for the spec check and the spec-writer, and `acceptance-loop` never passes
+them on.) The acceptance agent could read the source — a shell alone is enough — but nothing here tells it
 where to look, and the gate accepts only evidence the PRODUCT produced.
 Reading the implementation earns it nothing and costs the check.

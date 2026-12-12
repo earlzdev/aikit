@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "aikit",
   "displayName": "aikit",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "A delivery pipeline for Claude Code and local Codex CLI: plan into milestones, review every step independently, and gate acceptance on product evidence. Codex support ships through a generated package and project-bound role broker.",
   "author": { "name": "earlzdev" },
   "homepage": "https://github.com/earlzdev/aikit",

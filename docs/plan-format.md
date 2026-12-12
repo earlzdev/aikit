@@ -62,6 +62,13 @@ Upload a file for a brand-new client, open the card, change one field in the
 web form, save, then download the file again and check the change is in it.
 ```
 
+**One file per milestone.** With `plan.milestones` set in `aikit.yml`, the
+same milestone sections live in `<plan.milestones>/M57.md`, and `PLAN.md` is an
+index — general rules, then one line per milestone with its status glyph and a
+link; closed milestones move to `done/`. The `plan` skill, §0. With a `spec`
+block, each milestone also carries a one-line `**Spec:**` naming the scenarios
+it draws — see `docs/spec-format.md`.
+
 A project writing its plan in another language uses its own words and records
 them in `plan.markers` — that config is what tells every skill where the "done
 when" block and the acceptance line are.

@@ -70,6 +70,8 @@ says how the thing is used. No scenario — ask, do not invent one.
 - **Checklist** — that milestone's "done when" block, verbatim.
 - **The owner's scenario** — in words, from the milestone.
 - **Round cap** — `acceptance.rounds`, default 3.
+- **Screens to capture** — optional; the spec sync's list, when the project
+  keeps diagrams (the `spec` skill, §4).
 
 ## What the acceptance agent does NOT get — the skill's central rule
 
@@ -96,6 +98,12 @@ stateless; the whole context is handed over on every run):
    root is a directory the run writes to, not a fact about the code, so it
    costs the no-diff rule nothing — and without it the agent captures where the
    gate does not look, which fails a blameless run.
+
+**Screens to capture**, when the invoker passes the spec sync's list: add it to
+item 4 as "also capture these screens, saved under exactly these names" — each
+line a file name and the screen as a person names it. It names screens, not
+code, so it costs the no-diff rule nothing; reread it as a stranger would all
+the same, and cut any line that names a component or a module.
 
 Nothing in the project is forbidden to the agent; item 4 tells it which tools
 reach THIS product, so it does not spend a budget discovering that. Its
@@ -299,7 +307,10 @@ machine and out of git — otherwise the repository swells with pictures and the
 history holds nothing readable.
 
 To the owner, in `language`: the verdict, findings by class, the "what I could
-not check" line, the run's spend, and the number of rounds.
+not check" line, the run's spend, and the number of rounds — and, when screens
+were asked for, which of them are in `<evidence>/<milestone>/` and which are
+missing. Copying them into the spec is the close-out's job (`autopilot` D), not
+this skill's: it is a commit, and this phase commits nothing but the verdict.
 
 ## Keeping score afterwards
 

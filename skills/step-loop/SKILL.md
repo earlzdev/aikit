@@ -56,6 +56,10 @@ HOW:  the invoker states the task, the round cap, who does the building, and
   the chain never starts — step one writes nothing, so step two is handed
   nothing, so nothing is ever written. Absent only when the caller is not
   working through a milestone at all.
+- **Spec guards and deviations** — only when the project has a `spec` block and
+  the spec is frozen for this milestone (the `spec` skill, §3): the guarded
+  paths, and the path to `<tracker>/<milestone>/spec-deviations.md`. Like the
+  step notes, pass the deviations path from the first step onward.
 
 Read `aikit.yml` at the repo root first. You need `zones` (each zone's `paths`,
 `rulebook` and `verify`), `verify_all`, `tracker` (only when you were given a
@@ -136,7 +140,11 @@ changes, say so before proceeding.
    background** — a Low left open on an earlier step often constrains this
    one's design, and an implementer that has to discover the overlap between
    the two files works it out mid-step or not at all;
-5. the instruction to run its own self-gate **and commit** before returning.
+5. with spec guards: the guarded paths, said to be **the approved spec, frozen
+   — read them, build to them, never edit them** — and the instruction to list
+   every place the code has to differ under "Spec deviations" in its report,
+   and to leave any case drawn as `❓ Q-n` undecided;
+6. the instruction to run its own self-gate **and commit** before returning.
    Its persona says to commit a checkpoint when green; say so here too, so the
    two agree. You want the work committed at hand-off: Phase 2 hands the
    reviewer a diff range, and an uncommitted tree has none.
@@ -183,7 +191,13 @@ id on it. Its prompt MUST contain:
 4. For round ≥ 2: the previous round's full report, labelled "previously found
    and supposedly fixed — verify each fix independently before your own
    review."
-5. The requirement that the report ends with exactly one line: `VERDICT: CLEAN`
+5. With spec guards: the guarded paths, and that any change to them in the diff
+   is **High** — the spec is frozen for the build and only the sync edits it.
+   The guarded files are also a reference: code contradicting an approved
+   scenario without a reported deviation is a finding like a missed
+   requirement — so hand over the implementer's "Spec deviations" lines from
+   this step, verbatim.
+6. The requirement that the report ends with exactly one line: `VERDICT: CLEAN`
    or `VERDICT: <n> critical, <m> high`.
 
 ## Phase 3 — fix, then decide
@@ -266,6 +280,17 @@ whose report omits them leaves the next implementer to rediscover the same
 conventions. A file, not a held agent: re-readable, free between steps, and it
 survives a stopped run. Inline, or with no milestone in play, there is nothing
 to write and no file to create.
+
+**Then the spec deviations**, whenever you were given that path: append the
+implementer's "Spec deviations" lines under a `## <step>` heading, creating the
+file with the header below if this is the first. Nothing to append when it
+reported none — say "none" in your report and write nothing.
+
+```markdown
+# <milestone> — spec deviations
+Where the code had to differ from the approved scenarios, and why. Read once,
+by the spec sync after the last step. Not a licence to build something else.
+```
 
 **And drop the round detail.** The reviewer reports you forwarded this step are
 finished business the moment the step is. Keep the outcome and the carry-over

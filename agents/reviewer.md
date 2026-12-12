@@ -78,6 +78,12 @@ wording.
 - Never approve a criterion you could not locate in the diff.
 - Do not re-litigate architecture or scope — that was decided already. Review
   what was built against what was asked.
+- **A frozen spec, when you are given its paths, is part of the task.** Any
+  change to those paths in the diff is High: only the spec sync edits them,
+  after the last step. Code that contradicts an approved scenario — a missing
+  branch, a different endpoint, a test for a cited rule without the rule's ID
+  in its name — is a finding unless the implementer's report lists it as a
+  spec deviation.
 - **Do not flag code that exists because of a previous round's finding** unless
   it is genuinely still wrong. Reversing your own prior finding without saying
   so is how a review loop burns rounds without converging.

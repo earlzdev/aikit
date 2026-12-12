@@ -10,7 +10,8 @@ version: 1
 language: en
 
 plan:
-  path: docs/PLAN.md
+  path: spec/PLAN.md
+  milestones: spec/milestones   # one file per milestone; PLAN.md is the index
   markers:
     # A milestone heading carries its STATUS, and that glyph is what
     # separates a milestone from a step and from a plain `##` section such
@@ -23,7 +24,7 @@ plan:
     yes: "yes"
     no: "no"
 
-tracker: docs/tracker
+tracker: spec/tracker
 evidence: .acceptance
 
 zones:

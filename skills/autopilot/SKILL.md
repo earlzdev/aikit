@@ -10,8 +10,9 @@ Its dispatch, model, binary discovery and Git-mode rules replace Claude-specific
 operations below. Explicit owner restrictions always take precedence.
 
 <!--
-WHAT: the driver that strings plan → step-loop → acceptance-loop → close
-      into one unattended run over a plan's milestones.
+WHAT: the driver that strings plan → (spec draft) → step-loop → (spec sync)
+      → acceptance-loop → close into one unattended run over a plan's
+      milestones. The spec phases exist only with a `spec` block.
 WHY:  each phase already exists and each is independently sound. What was
       missing was the thing that runs them in order without a person
       re-deciding at every seam, and — more importantly — a written boundary
@@ -75,13 +76,24 @@ For each milestone in plan order, oldest unfinished first:
 the acceptance line and the scenario. If the acceptance line is missing, stop
 and ask (see the `acceptance-loop` skill: a missing line is not a "no").
 
+**A2. The spec draft — only when `aikit.yml` has a `spec` block.** Invoke the
+`spec` skill, §2: the scenarios are drawn before any code, and with
+`spec.gates.draft: owner` (the default) the run stops here until the owner
+approves them — that stop is the gate working, not a blocker. Resuming a run
+whose `<tracker>/<milestone>/spec-draft.md` already exists and was approved
+skips the drawing. Then §3: freeze the spec for the build.
+
 **B. Each step, through step-loop.** For every `###` step in order, invoke the
 `step-loop` skill with:
 
 - the step as the task, verbatim;
 - `review.rounds.develop` as the cap;
 - **who builds: delegated** — always, without exception. Unattended is exactly
-  the case the delegated mode exists for.
+  the case the delegated mode exists for;
+- with a `spec` block: the **spec guards** (`spec` §1) and the path
+  `<tracker>/<milestone>/spec-deviations.md`, so the implementer builds to the
+  approved scenarios and reports where it cannot, and the reviewer treats an
+  edit to a guarded path as High.
 
 `step-loop` runs **in your own context** — it is a procedure, not a subagent —
 so nothing evicts a step's working detail for you. What you keep past a closed
@@ -106,17 +118,32 @@ step-loop's Medium and Low list to `<tracker>/<milestone>/carry-over.md`. Do it
 then, not at the end: §5's report cites this file rather than reciting it, and
 by the end you will no longer be holding what it needed to say.
 
-**C. The milestone, through acceptance.** Once every step is clean:
+**B2. The spec sync — only with a `spec` block.** Once every step is clean,
+invoke the `spec` skill, §4: thaw, one `spec-writer` makes the diagrams say what
+the code does, and `bin/spec check --mode final` must pass. This is the only
+time in the milestone the spec is reconciled — never per step.
+
+**C. The milestone, through acceptance.** Once every step is clean (and the
+spec synced):
 
 - acceptance **yes** → invoke the `acceptance-loop` skill with the milestone's
-  number, full text, checklist, scenario and `acceptance.rounds`. Its verdict
-  decides whether this milestone may close.
+  number, full text, checklist, scenario and `acceptance.rounds` — plus the
+  sync's **screens to capture**, when there is one. Its verdict decides whether
+  this milestone may close.
 - acceptance **no** → skip to D, and say in the report that this milestone
   closed without acceptance because the plan said so.
 
+**C2. The spec review — only with a `spec` block.** The `spec` skill, §5,
+writes `<tracker>/<milestone>/spec-review.md`: draft against final, and why
+each difference exists. With `spec.gates.final: owner` stop here for the
+owner; with `auto` (the default) go on and link the file in the report.
+
 **D. Close it out.** Run `verify_all` — again to a file, tail only. Mark the
 milestone `✅` with today's date in the plan **in the same commit as the
-work**. Commit, and open a PR when `git.pr` is true. Write one paragraph into
+work** — in its heading and in the `plan.path` index when the plan keeps one
+file per milestone (the `plan` skill, §1). With acceptance screens to keep,
+copy each from `<evidence>/<milestone>/` into `<spec.c4>/screens/` under its
+listed name, in the same commit. Commit, and open a PR when `git.pr` is true. Write one paragraph into
 the milestone's tracker directory: what landed, how many review rounds, the
 acceptance verdict.
 
@@ -170,7 +197,11 @@ Stop, keep everything done so far, and report. Never work around any of these:
   "could not", never "good".
 - **The plan is wrong** — the milestone as written cannot be built, or turns
   out to mean something else. Say so. Do not build your own interpretation of
-  it.
+  it. A spec deviation that changes what a person sees, or a rule the owner
+  approved in the draft, is this case too.
+- **A spec gate set to `owner`** — the draft before the build, the final review
+  before the close. Not a failure: the run waits for the owner, and the report
+  says which file to read.
 - **The scope grows.** A milestone that turns out to need work the plan does
   not mention is a new milestone for the owner to approve, not a bigger one for
   you to finish.

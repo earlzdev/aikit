@@ -5,9 +5,15 @@ skills and agent procedures; those remain the source of the pipeline rules.
 
 ## Installation and binaries
 
+**The spec freeze is not enforced in Codex.** Role sessions run with hooks
+disabled, so the PreToolUse hook that denies edits to frozen spec paths does not
+fire there. The rule still holds through the reviewer, which treats any change to
+a frozen path in a step's diff as High (the `spec` skill, §3). `spec-writer` is
+a role like the others: fresh for each draft and each sync, never held.
+
 Build with `python3 bin/codex-kit build --output out/codex`. The generated
-`out/codex/aikit` is a self-contained plugin with all six skills, all five role
-procedures, the three existing tools, and the Codex runner. Never maintain a
+`out/codex/aikit` is a self-contained plugin with all the skills, all the role
+procedures, the existing tools, and the Codex runner. Never maintain a
 second copy of a workflow in the generated package.
 
 In a packaged skill, resolve the package root from the skill file's location
@@ -26,7 +32,7 @@ nested rules alongside any existing `CLAUDE.md` and configured zone rulebooks.
 
 For orchestrated runs, use the local `aikit_roles.run_role` MCP tool. It binds
 one workspace and ignored evidence directory at server startup, accepts only
-the five known roles, and always uses local mode. It exposes no arbitrary
+the six known roles, and always uses local mode. It exposes no arbitrary
 command, executable, workspace change or unrestricted profile. An initial call
 starts a fresh session; its returned `run_id` resumes only a held implementer
 or hunter. Read its report and status, then apply the existing gates. The MCP

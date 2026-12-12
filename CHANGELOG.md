@@ -2,6 +2,49 @@
 
 Newest first. What changed, and why.
 
+## 0.7.0 — 2026-12-12
+
+A spec the owner reads instead of the code — optional, chosen at init.
+
+- **Scenarios are drawn before the code, as LikeC4 dynamic views.** Every step
+  and every case — no network, a double tap, no rights, a limit — is its own
+  branch, citing the rule it follows (`BT-4`) or showing a red open question
+  (`❓ Q-3`). A new `spec-writer` agent draws them when a milestone opens, and the
+  owner approves the drawing before anything is built (`spec.gates.draft`).
+- **The spec is frozen during the build and reconciled once.** `bin/spec
+  freeze` plus a PreToolUse hook deny edits to the approved paths; builders
+  report "Spec deviations" instead, collected in
+  `<tracker>/<milestone>/spec-deviations.md`. After the last step one
+  `spec-writer` makes the diagrams say what the code does. Syncing per step
+  would rewrite the spec twenty times a milestone and void the approval.
+  Behaviour the build discovered that no rule decides is drawn red, as a
+  question for the owner — never as a plain branch that reads like a decision.
+- **`bin/spec check` is the mechanical half.** It reads the model through
+  `likec4 export json` rather than a parser of its own and fails when a
+  scenario names an endpoint the contract lacks, cites a rule no test carries,
+  or points `metadata { path }` at nothing. Whether a scenario is *right* is
+  not mechanical; the owner reads draft against final in
+  `<tracker>/<milestone>/spec-review.md`.
+- **The test names are the rules.** `test('BT-4: balance 0 → unlock')` is rule
+  BT-4; `bin/spec rules` lists them. No prose rules file to drift, and no
+  `project.md`: product context is a short section in `CLAUDE.md`, which every
+  agent loads anyway.
+- **The contract is generated from the code, or written first.** Either way it
+  is committed, and its diff is what the owner reads instead of the routes.
+- **`spec/` replaces `docs/` in a project, and the plan can split.** With
+  `plan.milestones` set, `PLAN.md` is an index and each milestone is its own
+  file, closed ones under `done/`. A single-file plan keeps working unchanged;
+  `init` offers the split and the move.
+- **Acceptance captures the screens the diagrams link**, by human name only, and
+  the close-out copies them into `spec/c4/screens/`.
+
+- **Codex:** `spec-writer` is a broker role, fresh per run. Codex role sessions
+  run with hooks off, so there the freeze holds through the reviewer alone
+  (`docs/codex-runtime.md`).
+
+New this release: `skills/spec`, `agents/spec-writer.md`, `bin/spec`,
+`hooks/hooks.json`, `docs/spec-format.md`, `tests/test_spec.py`.
+
 ## 0.6.0 — 2026-10-13
 
 Reuse aikit's harness in local Codex CLI while keeping the same six skills,

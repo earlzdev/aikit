@@ -223,8 +223,12 @@ class TestBuild(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "distribution"
             package = kit.build(output)
-            self.assertEqual(len(list((package / "skills").glob("*/SKILL.md"))), 6)
-            self.assertEqual(len(list((package / "agents").glob("*.md"))), 5)
+            self.assertEqual(len(list((package / "skills").glob("*/SKILL.md"))),
+                             len(list((ROOT / "skills").glob("*/SKILL.md"))))
+            self.assertEqual(len(list((package / "agents").glob("*.md"))),
+                             len(list((ROOT / "agents").glob("*.md"))))
+            for role in kit.ROLES:
+                self.assertTrue((package / "agents" / f"{role}.md").is_file(), role)
             self.assertTrue((package / "docs/codex-runtime.md").is_file())
             self.assertTrue((package / "bin/verdict").is_file())
             for skill in (ROOT / "skills").glob("*/SKILL.md"):

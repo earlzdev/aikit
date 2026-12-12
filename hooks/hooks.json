@@ -1,0 +1,17 @@
+{
+  "description": "aikit: while a milestone is being built, deny edits to the spec paths the owner approved (bin/spec freeze). Does nothing in a project that is not frozen.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/spec\" hook",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

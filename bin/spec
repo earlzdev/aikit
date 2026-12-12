@@ -1,0 +1,557 @@
+#!/usr/bin/env python3
+"""aikit spec check: are the diagrams still true to the code?
+
+WHAT: Reads the project's LikeC4 model (scenarios as dynamic views), its API
+      contract and its test names, and reports where they disagree. Also holds
+      the spec FREEZE: while a milestone is being built, the approved scenarios
+      cannot be edited, and a PreToolUse hook enforces it.
+
+WHY it is a program and not a paragraph in a skill.
+      The owner reads diagrams instead of code. That only works if a diagram
+      that has drifted from the code fails loudly — otherwise the owner is
+      reading fiction with confidence. "The scenario matches the code" is the
+      sentence an agent is most willing to write without checking, so the
+      parts of it a machine CAN check are checked by one:
+
+        - every endpoint a scenario step names exists in the contract;
+        - every rule ID a scenario cites (BT-4) has a test carrying that ID;
+        - every element that says where its code lives (`metadata { path }`)
+          points at a path that exists.
+
+      Whether a scenario describes the behaviour CORRECTLY is not mechanical.
+      That stays with the owner, who reads the final spec diff.
+
+WHY a freeze. Scenarios are written BEFORE the code and approved by the owner.
+      If every step of the build may "fix" them, the owner's approval means
+      nothing by the end of the milestone and the spec is rewritten once per
+      step. So the spec is frozen for the build, mismatches are reported as
+      deviations instead of edited in, and one agent reconciles everything
+      once, at the end.
+
+HOW:  no third-party imports and no config file on purpose, like `verdict`:
+      the skill reads `aikit.yml` and passes flags. LikeC4 itself parses the
+      `.c4` sources (`likec4 export json`) — a hand-written parser would drift
+      from the language.
+
+    spec check --mode draft --c4 spec/c4 --contract spec/contract/openapi.yaml \\
+               --tests 'tests/**/*.test.ts' --prefix BT
+    spec check --mode final ...same flags...
+    spec rules --tests 'tests/**/*.test.ts' --prefix BT
+    spec freeze M3 --guard spec/c4 --guard spec/contract
+    spec thaw
+    spec status
+    spec hook                       # PreToolUse hook; reads the event on stdin
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import pathlib
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass, field
+from typing import Any, Iterable
+
+DRAFT = "draft"
+FINAL = "final"
+
+METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS")
+
+# An endpoint as a scenario step writes it: `POST /tasks/{id}/done`. Stops at
+# whitespace and at the separators people put after it in a label
+# (`POST /tasks · BT-1`, `'GET /me'`).
+ENDPOINT_RE = re.compile(r"\b(" + "|".join(METHODS) + r")\s+(/[^\s'\"`·,;)]*)")
+
+# An open question on a scenario step: `❓ Q-3. What happens?`
+QUESTION_RE = re.compile(r"\bQ-\d+\b")
+
+FREEZE_NAME = "aikit-spec-freeze"
+
+
+# -- the model ----------------------------------------------------------------
+
+
+@dataclass
+class Step:
+    view: str
+    id: str
+    label: str
+    notes: str
+    color: str | None
+
+    @property
+    def text(self) -> str:
+        return f"{self.label}\n{self.notes}"
+
+    @property
+    def where(self) -> str:
+        return f"{self.view} {self.id}"
+
+
+@dataclass
+class Model:
+    steps: list[Step] = field(default_factory=list)
+    # element id -> (kind, [paths from metadata.path])
+    elements: dict[str, tuple[str, list[str]]] = field(default_factory=dict)
+    # text outside steps that may cite rules: view titles and descriptions
+    view_text: dict[str, str] = field(default_factory=dict)
+
+
+class SpecError(Exception):
+    """The inputs could not be read at all. Exit 2, not a finding."""
+
+
+def _md(value: Any) -> str:
+    # LikeC4 exports markdown fields as {"md": ...} or {"txt": ...}.
+    if isinstance(value, dict):
+        return str(value.get("md") or value.get("txt") or "")
+    return str(value or "")
+
+
+def parse_model(data: dict[str, Any]) -> Model:
+    """Turn `likec4 export json` output into the few facts the check needs."""
+    if not isinstance(data, dict) or "elements" not in data or "views" not in data:
+        raise SpecError("not a LikeC4 JSON export: no `elements` / `views`")
+    model = Model()
+    for eid, el in (data.get("elements") or {}).items():
+        meta = el.get("metadata") or {}
+        raw = meta.get("path")
+        paths = [raw] if isinstance(raw, str) else [p for p in (raw or []) if isinstance(p, str)]
+        model.elements[eid] = (str(el.get("kind", "")), paths)
+    for vid, view in (data.get("views") or {}).items():
+        if view.get("_type") != "dynamic":
+            continue
+        model.view_text[vid] = f"{view.get('title') or ''}\n{_md(view.get('description'))}"
+        for edge in view.get("edges") or []:
+            model.steps.append(
+                Step(
+                    view=vid,
+                    id=str(edge.get("id", "")),
+                    label=str(edge.get("label") or ""),
+                    notes=_md(edge.get("notes")),
+                    color=edge.get("color"),
+                )
+            )
+    return model
+
+
+def load_model(c4_dir: str | None, model_file: str | None, likec4: str) -> Model:
+    """Read an exported model, or validate and export the sources with LikeC4."""
+    if model_file:
+        try:
+            return parse_model(json.loads(pathlib.Path(model_file).read_text("utf-8")))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise SpecError(f"cannot read model {model_file}: {exc}") from exc
+    if not c4_dir:
+        raise SpecError("need --c4 <dir> or --model <file>")
+    cmd = shlex.split(likec4)
+    # Validation first: an export can succeed on a model with semantic errors,
+    # and "the diagrams compile" is half of what this check promises.
+    run = subprocess.run([*cmd, "validate", c4_dir], capture_output=True, text=True)
+    if run.returncode != 0:
+        tail = "\n".join((run.stdout + run.stderr).strip().splitlines()[-20:])
+        raise SpecError(f"`{likec4} validate {c4_dir}` failed:\n{tail}")
+    with tempfile.TemporaryDirectory() as tmp:
+        out = pathlib.Path(tmp) / "model.json"
+        run = subprocess.run(
+            [*cmd, "export", "json", c4_dir, "--skip-layout", "-o", str(out)],
+            capture_output=True,
+            text=True,
+        )
+        if run.returncode != 0 or not out.exists():
+            tail = "\n".join((run.stdout + run.stderr).strip().splitlines()[-20:])
+            raise SpecError(f"`{likec4} export json` failed:\n{tail}")
+        return parse_model(json.loads(out.read_text("utf-8")))
+
+
+# -- the contract ---------------------------------------------------------------
+
+
+def normalize(method: str, path: str) -> str:
+    """`POST /tasks/{taskId}/done/` and `post /tasks/:id/done` are one endpoint."""
+    path = path.split("?", 1)[0].split("#", 1)[0]
+    path = re.sub(r"\{[^}]*\}", "{}", path)
+    path = re.sub(r"/:[^/]+", "/{}", path)
+    if len(path) > 1:
+        path = path.rstrip("/")
+    return f"{method.upper()} {path}"
+
+
+def _yaml_paths(text: str) -> set[str]:
+    """The `paths:` block of a block-style OpenAPI YAML, without a YAML library.
+
+    Generators and hand-written contracts both emit the canonical shape — path
+    keys one level under `paths:`, method keys one level under each path — and
+    that shape is all this reads. Flow style (`{get: ...}`) is not supported;
+    export JSON instead if a contract uses it.
+    """
+    found: set[str] = set()
+    lines = text.splitlines()
+    i = 0
+    while i < len(lines) and not re.match(r"^paths:\s*(#.*)?$", lines[i]):
+        i += 1
+    path_indent = method_indent = None
+    current = None
+    for line in lines[i + 1 :]:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        if indent == 0:
+            break  # the next top-level key: `paths:` is over
+        if path_indent is None:
+            path_indent = indent
+        if indent == path_indent:
+            m = re.match(r"""^\s*(['"]?)(/[^'"]*?)\1\s*:\s*(#.*)?$""", line)
+            current = m.group(2) if m else None
+            method_indent = None
+            continue
+        if current is None or indent < path_indent:
+            continue
+        if method_indent is None:
+            method_indent = indent
+        if indent == method_indent:
+            m = re.match(r"^\s*([A-Za-z]+)\s*:", line)
+            if m and m.group(1).upper() in METHODS + ("TRACE",):
+                found.add(normalize(m.group(1), current))
+    return found
+
+
+def load_contract(file: str) -> set[str]:
+    path = pathlib.Path(file)
+    try:
+        text = path.read_text("utf-8")
+    except OSError as exc:
+        raise SpecError(f"cannot read contract {file}: {exc}") from exc
+    if path.suffix == ".json" or text.lstrip().startswith("{"):
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise SpecError(f"contract {file} is not valid JSON: {exc}") from exc
+        found = set()
+        for p, ops in (data.get("paths") or {}).items():
+            for m in ops or {}:
+                if m.upper() in METHODS + ("TRACE",):
+                    found.add(normalize(m, p))
+        return found
+    return _yaml_paths(text)
+
+
+# -- rules in tests ---------------------------------------------------------------
+
+
+def rule_re(prefixes: Iterable[str]) -> re.Pattern[str] | None:
+    prefixes = [re.escape(p) for p in prefixes if p]
+    if not prefixes:
+        return None
+    # `\b` after the digits keeps BT-1 from matching inside BT-10.
+    return re.compile(r"\b(?:" + "|".join(prefixes) + r")-\d+\b")
+
+
+def test_files(root: pathlib.Path, globs: Iterable[str]) -> list[pathlib.Path]:
+    files: set[pathlib.Path] = set()
+    for g in globs:
+        files.update(p for p in root.glob(g) if p.is_file())
+    return sorted(files)
+
+
+def rules_in_tests(root: pathlib.Path, globs: Iterable[str], rx: re.Pattern[str] | None) -> dict[str, list[str]]:
+    """Rule ID -> ["file:line  text", ...]. A test whose name carries the ID IS the rule."""
+    found: dict[str, list[str]] = {}
+    if rx is None:
+        return found
+    for f in test_files(root, globs):
+        try:
+            lines = f.read_text("utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for n, line in enumerate(lines, 1):
+            for rid in set(rx.findall(line)):
+                found.setdefault(rid, []).append(f"{f.relative_to(root)}:{n}  {line.strip()}")
+    return found
+
+
+# -- the check --------------------------------------------------------------------
+
+
+@dataclass
+class Report:
+    errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    info: list[str] = field(default_factory=list)
+
+    def render(self, mode: str) -> str:
+        out = [f"spec check ({mode})"]
+        for title, items in (("ERRORS", self.errors), ("WARNINGS", self.warnings), ("INFO", self.info)):
+            if items:
+                out.append(f"\n{title} ({len(items)})")
+                out.extend(f"  - {i}" for i in items)
+        out.append("\nRESULT: " + ("FAIL" if self.errors else "OK"))
+        return "\n".join(out)
+
+
+def check(
+    model: Model | None,
+    *,
+    mode: str,
+    root: pathlib.Path,
+    contract: set[str] | None,
+    tests: dict[str, list[str]],
+    rx: re.Pattern[str] | None,
+    path_kinds: Iterable[str] = ("container",),
+    strict: bool = False,
+) -> Report:
+    r = Report()
+    final = mode == FINAL
+    path_kinds = set(path_kinds)
+
+    if model is None:
+        # No diagrams in this project: only the contract can be checked, and
+        # only that it exists and parses — done by the caller loading it.
+        if contract is not None:
+            r.info.append(f"contract: {len(contract)} endpoint(s); no diagrams configured")
+        return r
+
+    # 1. Endpoints named by scenario steps exist in the contract.
+    shown: set[str] = set()
+    for s in model.steps:
+        for method, path in ENDPOINT_RE.findall(s.label):
+            ep = normalize(method, path)
+            shown.add(ep)
+            if contract is None or ep in contract:
+                continue
+            msg = f"{s.where}: `{method} {path}` is not in the contract"
+            # In a draft a missing endpoint is the plan, not a defect.
+            (r.errors if final else r.info).append(msg if final else f"new endpoint planned — {msg}")
+    if contract is not None:
+        for ep in sorted(contract - shown):
+            r.warnings.append(f"`{ep}` is in the contract but no scenario shows it")
+
+    # 2. Rule IDs cited by scenarios have tests.
+    cited: dict[str, str] = {}
+    if rx is not None:
+        for s in model.steps:
+            for rid in rx.findall(s.text):
+                cited.setdefault(rid, s.where)
+        for vid, text in model.view_text.items():
+            for rid in rx.findall(text):
+                cited.setdefault(rid, vid)
+        for rid in sorted(cited, key=_id_key):
+            if rid not in tests:
+                msg = f"{cited[rid]}: rule {rid} has no test carrying its ID"
+                (r.errors if final else r.info).append(msg if final else f"new rule planned — {msg}")
+        for rid in sorted(set(tests) - set(cited), key=_id_key):
+            r.warnings.append(f"rule {rid} has a test ({tests[rid][0].split()[0]}) but no scenario cites it")
+
+    # 3. Elements that say where their code lives point at something real.
+    for eid, (kind, paths) in sorted(model.elements.items()):
+        for p in paths:
+            if not (root / p).exists():
+                msg = f"element `{eid}`: metadata path `{p}` does not exist"
+                # A draft may introduce a container whose code is not written yet.
+                (r.errors if final else r.warnings).append(msg)
+        if kind in path_kinds and not paths:
+            r.warnings.append(f"element `{eid}` ({kind}) has no `metadata {{ path '...' }}`")
+
+    # 4. Open questions. A draft is the place to ask them; a final spec that
+    #    still has them ships a known gap, which the owner must at least see.
+    for s in model.steps:
+        if "❓" in s.label or (s.color == "red" and QUESTION_RE.search(s.label)):
+            msg = f"{s.where}: open question — {s.label.strip()}"
+            if final and strict:
+                r.errors.append(msg)
+            elif final:
+                r.warnings.append(msg)
+            else:
+                r.info.append(msg)
+
+    views = {s.view for s in model.steps}
+    r.info.append(f"{len(views)} scenario(s), {len(model.steps)} step(s), {len(cited)} rule(s) cited")
+    return r
+
+
+def _id_key(rid: str) -> tuple[str, int]:
+    p, _, n = rid.rpartition("-")
+    return (p, int(n) if n.isdigit() else 0)
+
+
+# -- the freeze -------------------------------------------------------------------
+
+
+def git_root(start: str | os.PathLike[str]) -> pathlib.Path | None:
+    run = subprocess.run(
+        ["git", "-C", str(start), "rev-parse", "--show-toplevel"], capture_output=True, text=True
+    )
+    return pathlib.Path(run.stdout.strip()) if run.returncode == 0 else None
+
+
+def freeze_file(root: pathlib.Path) -> pathlib.Path:
+    # Inside the git directory, never the working tree: the freeze is local
+    # state of one checkout, must never be committed, and must not show up in
+    # the diff a reviewer is handed. `--git-path` also gets worktrees right.
+    run = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--git-path", FREEZE_NAME], capture_output=True, text=True
+    )
+    if run.returncode != 0:
+        raise SpecError(f"{root} is not a git repository")
+    p = pathlib.Path(run.stdout.strip())
+    return p if p.is_absolute() else root / p
+
+
+def guarded(root: pathlib.Path, guards: Iterable[str], target: pathlib.Path) -> str | None:
+    try:
+        target = target.resolve()
+    except OSError:
+        return None
+    for g in guards:
+        base = (root / g).resolve()
+        if target == base or base in target.parents:
+            return g
+    return None
+
+
+def hook(stdin: str) -> str | None:
+    """PreToolUse: deny an edit to a guarded path while the spec is frozen.
+
+    Fails OPEN on anything unexpected. This hook runs on every edit in every
+    project that has aikit installed; failing closed would turn one malformed
+    event into a session that cannot edit anything. The reviewer is told to
+    treat a change to a frozen path as High, so a hole here is still caught.
+    """
+    try:
+        event = json.loads(stdin or "{}")
+        cwd = event.get("cwd") or os.getcwd()
+        tool_input = event.get("tool_input") or {}
+        raw = tool_input.get("file_path") or tool_input.get("notebook_path")
+        if not raw:
+            return None
+        root = git_root(cwd)
+        if root is None:
+            return None
+        ff = freeze_file(root)
+        if not ff.exists():
+            return None
+        state = json.loads(ff.read_text("utf-8"))
+        target = pathlib.Path(raw)
+        if not target.is_absolute():
+            target = pathlib.Path(cwd) / target
+        hit = guarded(root, state.get("guards") or [], target)
+        if hit is None:
+            return None
+    except Exception:  # noqa: BLE001 — fail open, see the docstring
+        return None
+    reason = (
+        f"The spec is frozen while {state.get('milestone', 'this milestone')} is being built: "
+        f"`{hit}` holds the scenarios the owner approved. Do not edit it. Build to it, and if the "
+        f"code has to differ, list the difference under 'Spec deviations' in your report — the "
+        f"spec-writer reconciles every deviation once, after the last step."
+    )
+    return json.dumps(
+        {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": reason,
+            }
+        }
+    )
+
+
+# -- the command line -------------------------------------------------------------
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="spec", description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    c = sub.add_parser("check", help="compare the diagrams with the contract, the tests and the tree")
+    c.add_argument("--mode", choices=(DRAFT, FINAL), required=True)
+    c.add_argument("--root", default=".")
+    c.add_argument("--c4", help="LikeC4 sources directory (omit when the project has no diagrams)")
+    c.add_argument("--model", help="an existing `likec4 export json` file instead of --c4")
+    c.add_argument("--likec4", default="npx --no-install likec4", help="how to run the LikeC4 CLI")
+    c.add_argument("--contract", help="OpenAPI file, JSON or block YAML")
+    c.add_argument("--tests", action="append", default=[], help="glob of test files, repeatable")
+    c.add_argument("--prefix", action="append", default=[], help="rule ID prefix such as BT, repeatable")
+    c.add_argument("--path-kind", action="append", help="element kinds that must carry metadata.path")
+    c.add_argument("--strict", action="store_true", help="open questions fail a final check")
+
+    rl = sub.add_parser("rules", help="list rules: test lines carrying a rule ID")
+    rl.add_argument("--root", default=".")
+    rl.add_argument("--tests", action="append", default=[], required=True)
+    rl.add_argument("--prefix", action="append", default=[], required=True)
+
+    f = sub.add_parser("freeze", help="freeze the spec for a milestone's build")
+    f.add_argument("milestone")
+    f.add_argument("--guard", action="append", required=True, help="path to protect, repeatable")
+    f.add_argument("--root", default=".")
+
+    t = sub.add_parser("thaw", help="lift the freeze")
+    t.add_argument("--root", default=".")
+    s = sub.add_parser("status", help="say whether the spec is frozen")
+    s.add_argument("--root", default=".")
+    sub.add_parser("hook", help="PreToolUse hook entry point; reads the event on stdin")
+
+    a = ap.parse_args(argv)
+
+    if a.cmd == "hook":
+        out = hook(sys.stdin.read())
+        if out:
+            print(out)
+        return 0
+
+    try:
+        if a.cmd == "check":
+            root = pathlib.Path(a.root).resolve()
+            model = load_model(a.c4, a.model, a.likec4) if (a.c4 or a.model) else None
+            contract = load_contract(str(root / a.contract)) if a.contract else None
+            rx = rule_re(a.prefix)
+            report = check(
+                model,
+                mode=a.mode,
+                root=root,
+                contract=contract,
+                tests=rules_in_tests(root, a.tests, rx),
+                rx=rx,
+                path_kinds=a.path_kind or ("container",),
+                strict=a.strict,
+            )
+            print(report.render(a.mode))
+            return 1 if report.errors else 0
+
+        if a.cmd == "rules":
+            root = pathlib.Path(a.root).resolve()
+            found = rules_in_tests(root, a.tests, rule_re(a.prefix))
+            for rid in sorted(found, key=_id_key):
+                for line in found[rid]:
+                    print(f"{rid}\t{line}")
+            return 0
+
+        root = git_root(a.root)
+        if root is None:
+            raise SpecError(f"{a.root} is not inside a git repository")
+        ff = freeze_file(root)
+        if a.cmd == "freeze":
+            ff.write_text(json.dumps({"milestone": a.milestone, "guards": a.guard}), "utf-8")
+            print(f"frozen for {a.milestone}: {', '.join(a.guard)}")
+        elif a.cmd == "thaw":
+            ff.unlink(missing_ok=True)
+            print("thawed")
+        else:
+            if ff.exists():
+                st = json.loads(ff.read_text("utf-8"))
+                print(f"frozen for {st.get('milestone')}: {', '.join(st.get('guards') or [])}")
+            else:
+                print("not frozen")
+        return 0
+    except SpecError as exc:
+        print(f"spec: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

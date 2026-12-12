@@ -26,6 +26,8 @@ Whoever spawned you states, and you should have all of it:
 3. **The zones you touch** — each with its `rulebook` path and its `verify`
    command, plus `verify_all`, from `aikit.yml`.
 4. **The baseline ref**, and the step-notes file if the tracker has one.
+5. **The frozen spec**, when the project keeps one: paths holding the
+   scenarios and contract the owner approved for this milestone.
 
 If the task is missing or you cannot tell what it asks for, STOP and say so.
 Never build your own interpretation of an unclear step — that is exactly the
@@ -78,6 +80,13 @@ it as High, and the round is spent on it.
   whole pipeline is built to prevent.
 - **Never review your own diff and declare it clean.** Your self-gate is the
   verify command, not an opinion.
+- **Never edit the frozen spec.** Read the scenarios that cover your step and
+  build what they say — endpoints, branches, the rule IDs your tests must carry
+  in their names (`BT-4: …`). A case drawn as `❓ Q-n` is a question the owner
+  has not answered: do not decide it in code. Where the code genuinely has to
+  differ, say so under "Spec deviations" in your report; one agent reconciles
+  the spec after the last step, and an edit from you would void the owner's
+  approval. A hook denies the edit anyway.
 - **Never write to the plan, the tracker or the evidence directory.** The
   step-notes file lives in the tracker and is yours to *read* — that is the one
   thing in there you touch, and only ever read-only.
@@ -129,6 +138,11 @@ length there is a real cost:
   each. The loop copies these into the milestone's step-notes file,
   and it has no other source for them: it never reads your diff. Say "nothing"
   when there is nothing;
+- **Spec deviations**, when you were given a frozen spec — one line each:
+  the scenario and step, what the code does instead, and why. "none" when the
+  code matches. A deviation that changes what a person sees or breaks an
+  approved rule is not yours to choose: stop and report it before building
+  around it;
 - anything you disagreed with, on a fix round, with both positions.
 
 No diff, no file contents, no transcript of your reasoning. Whoever is holding

@@ -8,7 +8,8 @@ version: 1
 language: ru
 
 plan:
-  path: docs/PLAN.md
+  path: spec/PLAN.md
+  milestones: spec/milestones   # one file per milestone; PLAN.md is the index
   markers:
     # A milestone heading carries its STATUS, and that glyph is what
     # separates a milestone from a step and from a plain `##` section such
@@ -21,7 +22,7 @@ plan:
     yes: "да"
     no: "нет"
 
-tracker: docs/tracker
+tracker: spec/tracker
 evidence: .acceptance
 
 zones:
@@ -85,6 +86,23 @@ acceptance:
     - name: "Customer cabinet"
       url: "http://customer.example.test/"
   seed: "an empty customer named `acceptance`, with a small token ceiling"
+
+# The project's spec: the diagrams the owner reads instead of the code. Each
+# milestone's scenarios are drawn before the build, frozen during it, and
+# reconciled with the code once after it. Full reference: docs/spec-format.md.
+spec:
+  c4: spec/c4                         # omit for no diagrams
+  likec4: "npx --no-install likec4"   # likec4 is a devDependency of admin/web
+  contract:
+    source: generated                 # generated | contract-first
+    file: spec/contract/openapi.json
+    cmd: "uv run python -m core.openapi > spec/contract/openapi.json"
+  decisions: spec/decisions
+  prefixes: ["LC", "BL"]              # LC = lead capture, BL = billing
+  tests: ["modules/**/test_*.py", "admin/web/src/**/*.test.ts"]
+  gates:
+    draft: owner                      # wait for the owner before building
+    final: auto                       # write the review down, do not wait
 
 # The standalone security audit — `/aikit:security-audit`. Not part of autopilot
 # and not tied to a milestone: it attacks a running stand you own, proves what it

@@ -134,7 +134,31 @@ or a single piece on its own — each skill is invocable by name:
 ```
 /aikit:step-loop <task>          # build it, then loop an independent reviewer
 /aikit:acceptance-loop <n>       # walk a finished milestone by hand
+/aikit:spec check                # are the diagrams still true to the code?
 ```
+
+## Read diagrams, not code
+
+Optional, chosen at `/aikit:init`. Each milestone's scenarios are drawn as
+[LikeC4](https://likec4.dev) dynamic views **before** the code: every step,
+and every case — no network, a double tap, no rights, a limit — as its own
+branch, with the rule it follows (`BT-4`) or a red open question (`❓ Q-3`) where
+nobody has decided yet. You approve the drawing; then it is **frozen** while
+the milestone is built, and a hook denies edits to it. Builders report where the
+code had to differ instead of redrawing it. After the last step, one
+`spec-writer` reconciles the diagrams with the code, and `bin/spec check` has to
+pass:
+
+- every endpoint a scenario names is in the API contract (generated from the
+  code, or written first);
+- every rule a scenario cites has a test with that ID in its name — the test
+  names are the rules, there is no prose rules file to drift;
+- every container's `metadata { path }` exists, and LikeC4 validates.
+
+You then read the final spec against the draft, with a reason for every
+difference. Everything lives in `spec/`: the plan (an index plus one file per
+milestone), the diagrams, the contract, the decisions, the tracker.
+Format and example: [`docs/spec-format.md`](docs/spec-format.md).
 
 ## One config, not copied templates
 
@@ -161,7 +185,7 @@ nothing in the project.
 Full reference: [`docs/config.md`](docs/config.md). Worked examples:
 [`docs/examples/`](docs/examples/).
 
-## Three agents, three lifetimes
+## The agents and their lifetimes
 
 Autopilot dispatches; it does not build. Every line of code in a run is written
 by an **implementer** and judged by a **reviewer** that has no editing tool,
@@ -172,6 +196,7 @@ and each agent lives exactly as long as its authorship does:
 | `implementer` | fresh per step, **held** across that step's review rounds | the agent that wrote the code knows why it chose what it chose; a new one re-deriving that from a diff is worse and costs more |
 | `reviewer` | **fresh every round** | a reviewer that blessed something in round one is anchored to bless it again. Its cold start is identical on every spawn and therefore cached — carrying its transcript over would cost more, not less |
 | `acceptance` | fresh every round | same reason, plus it must never learn how the thing was built |
+| `spec-writer` | fresh per draft, fresh for the sync | the draft and the sync answer different questions — what should happen, and what the code does — and the sync must not be anchored to the draft it is checking |
 
 No agent outlives its unit. When a step or an acceptance round closes, the loop
 calls `TaskStop` on every agent it spawned for it, so nothing still running can
@@ -190,14 +215,16 @@ contents.
 ## What ships
 
 ```
-skills/     init · plan · step-loop · acceptance-loop · autopilot
-agents/     implementer · reviewer · acceptance
-bin/        verdict (the gate) · drive (browser hands)
+skills/     init · plan · spec · step-loop · acceptance-loop · autopilot · security-audit
+agents/     implementer · reviewer · acceptance · spec-writer · security-*
+bin/        verdict (the gate) · drive (browser hands) · probe · spec (the spec check and freeze)
+hooks/      the spec freeze — denies edits to approved diagrams during a build
 docs/       pipeline*.html · steploop*.html — the two animations, regenerable
 ```
 
-`bin/verdict` is dependency-free Python and unit-tested — it is the piece that
-decides whether a milestone may merge, so it is the piece that has to be right:
+`bin/verdict` and `bin/spec` are dependency-free Python and unit-tested — they
+decide whether a milestone may merge and whether its diagrams are true, so they
+are the pieces that have to be right:
 
 ```
 python3 -m unittest discover -s tests

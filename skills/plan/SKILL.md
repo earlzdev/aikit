@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Turn a request into a plan of numbered milestones in docs/PLAN.md — each with its own steps, its "done when" checklist, and an explicit yes or no on whether it needs acceptance. Use before building anything larger than one step, and to keep the plan honest as work lands.
+description: Turn a request into a plan of numbered milestones in spec/PLAN.md (one file per milestone, or one file for all) — each with its own steps, its "done when" checklist, and an explicit yes or no on whether it needs acceptance. Use before building anything larger than one step, and to keep the plan honest as work lands.
 ---
 
 # plan — break the work into milestones a machine can finish and a person can check
@@ -18,8 +18,51 @@ WHY:  autopilot needs a unit of work with an end. "Build the feature" has no
 HOW:  §1 shape, §2 how to split, §3 the two gates, §4 keeping it honest.
 -->
 
-Read `aikit.yml` first: `plan.path`, `plan.markers`, `language`. The plan is
-written in `language` — it is a document for the owner, not for a model.
+Read `aikit.yml` first: `plan.path`, `plan.milestones`, `plan.markers`,
+`language`, and whether there is a `spec` block. The plan is written in
+`language` — it is a document for the owner, not for a model.
+
+## 0. One file, or one file per milestone
+
+- **`plan.milestones` set** (what `init` writes for a new project, e.g.
+  `spec/milestones`) — `plan.path` is an **index**, and each milestone lives in
+  `<plan.milestones>/M<n>.md` with exactly the shape §1 describes. A plan that
+  grows to hundreds of milestones stays one screen to read, and an agent opens
+  only the milestone it works on.
+- **`plan.milestones` absent** — every milestone is a section of `plan.path`,
+  as before. Nothing changes for a project that already works this way.
+
+The index carries the general rules (§4) and one line per milestone, with the
+same status glyph its heading has:
+
+```markdown
+# Plan
+
+## General rules for every milestone below
+- …
+
+## Open
+- → M3 — Kid earns bonus minutes for a task · [M3](milestones/M3.md)
+- → M4 — Parent sees a weekly report · [M4](milestones/M4.md)
+
+## Done
+- ✅ M2 — Parent creates tasks · 2026-12-01 · [M2](milestones/done/M2.md)
+```
+
+When a milestone closes, its file moves to `<plan.milestones>/done/` and its
+line moves under "Done" — in the same commit as the work. The file itself is
+never rewritten after it closes: it is the record the acceptance agent was
+judged against.
+
+Whoever reads "the milestone" — autopilot, acceptance-loop — reads the
+milestone's own file when `plan.milestones` is set; `plan.markers` match inside
+it exactly as they match inside a single-file plan.
+
+**Splitting an existing single-file plan** is a one-time change, done only when
+the owner asks for it (`init` offers it): one file per `##` milestone section,
+text unchanged, closed ones under `done/`, the general rules kept in the index,
+`plan.milestones` added to `aikit.yml`. Commit it alone, so its diff is pure
+movement.
 
 ## 1. The shape
 
@@ -46,6 +89,10 @@ ambiguous.
 here: it is what the acceptance agent uses to tell a deliberate omission from
 an unfinished one. Without it, a capability left out on purpose gets filed as
 a bug.>
+
+**Spec:** <only with a `spec` block — the scenarios this milestone draws or
+changes, new endpoints, the rule-ID range. One line; the spec-writer draws them
+when the milestone opens, and the owner approves the drawing then.>
 
 ### M57.1 — The parser accepts the card block
 ### M57.2 — The web form writes it back
@@ -77,8 +124,9 @@ distinction §1 calls load-bearing. `→` and `✅` are what the shipped default
 matches; a project that configures `plan.markers.milestone` differently uses
 whatever its own regex keys on, and this skill follows the config rather than
 the two glyphs named here. Finished
-milestones stay in the file. The plan is the project's history as much as its
-future, and a milestone deleted after landing takes its reasoning with it.
+milestones stay in the plan — in the file, or in `done/` with a line in the
+index. The plan is the project's history as much as its future, and a
+milestone deleted after landing takes its reasoning with it.
 
 ## 2. How to split
 
@@ -157,7 +205,12 @@ line is never a default of "no".
 2. Ask whatever you genuinely cannot infer. Scope, ordering and the acceptance
    line are the owner's; structure is yours.
 3. Write the milestones. For each: the prose with reasoning, the steps, the
-   "done when", the acceptance line, and a scenario when acceptance is yes.
+   "done when", the acceptance line, and a scenario when acceptance is yes —
+   and, with a `spec` block, the one-line **Spec:** naming which scenarios it
+   touches. Do not draw the diagrams here: a milestone three ahead would be
+   drawn against code that does not exist yet. The `spec` skill draws each one
+   when it opens. With `plan.milestones` set, each milestone is its own file
+   and gets a line in the index (§0).
 4. Present them for approval — including every acceptance line you proposed.
    Do not start building.
 

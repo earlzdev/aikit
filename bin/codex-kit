@@ -23,8 +23,8 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
-ROLES = ("implementer", "reviewer", "acceptance", "security-hunter", "security-refuter")
-FRESH_ONLY = {"reviewer", "acceptance", "security-refuter"}
+ROLES = ("implementer", "reviewer", "acceptance", "security-hunter", "security-refuter", "spec-writer")
+FRESH_ONLY = {"reviewer", "acceptance", "security-refuter", "spec-writer"}
 READ_ONLY = {"reviewer", "security-refuter"}
 
 
