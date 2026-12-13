@@ -67,10 +67,14 @@ do not ask it again. Batch what remains. Typically:
 - Anything you could not infer about zones or verify commands.
 - Round caps, if the owner wants something other than 3 for development and 2
   for fixes.
-- **Do not ask which model each agent should run on.** `review.model` and
-  `acceptance.model` exist, but they are a tuning decision for a project that
-  has watched its own runs, not an opening question — leave them out and let
-  every agent inherit.
+- **Do not ask which tier each role runs on.** Every role has a shipped tier
+  ([docs/models.md](../../docs/models.md) §1); moving one is a tuning decision
+  for a project that has watched its own runs, not an opening question — leave
+  `models.roles` out.
+- **Only when running in Codex:** ask once for the Codex model behind each tier
+  (top, middle, low), and optionally a reasoning effort for each, and write them
+  under `models.codex`. Codex has no defaults; without them every role runs on
+  one model and the tiers do nothing. Never fill them in from your own guess.
 - **Whether the owner wants scenario diagrams** (`spec.c4`) — optional, like
   acceptance. Ask it as what it buys: "do you want to read how each scenario
   works as a LikeC4 diagram — every case, step by step — instead of reading the

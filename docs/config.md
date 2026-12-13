@@ -77,21 +77,20 @@ review:
   # Which persona reviews. `reviewer` is the one aikit ships; name a
   # project persona instead if the project has zone reviewers of its own.
   reviewer: reviewer
-  # Optional. Omit either key — or the whole block — to inherit the model the
-  # run is already using. This is a QUALITY dial that happens to be a cost
-  # dial; see "Keys that carry weight". Shown commented out because absent and
-  # empty are NOT the same: `reviewer:` with nothing after it is a null, not an
-  # omission.
+  # Older per-role Claude model keys, still honoured and still winning over
+  # the tier on Claude. New projects use the `models` block below instead.
+  # Shown commented out because absent and empty are NOT the same:
+  # `reviewer:` with nothing after it is a null, not an omission.
   # model:
-  #   implementer: opus
-  #   reviewer: sonnet
+  #   implementer: sonnet
+  #   reviewer: opus
   rounds:
     develop: 3          # cap for a normal implementation step
     fix: 2              # cap for a fix or refactor
 
 acceptance:
   rounds: 3
-  # model: sonnet       # optional, as above — omit the key to inherit
+  # model: sonnet       # older per-role key, as above — prefer `models`
   budget:
     actions: 120
     minutes: 45
@@ -147,6 +146,24 @@ spec:
     draft: owner                     # owner | auto — approve scenarios before the build
     final: auto                      # owner | auto — read the final spec before close
 
+# Optional. Which model each spawned role runs on. Every role has a TIER —
+# top, middle or low — and each runtime maps the tier to a model, so one
+# config works in Claude Code and in Codex. Omit the whole block for the
+# shipped tiers on Claude's defaults. Table, defaults and resolution order:
+# docs/models.md. A QUALITY dial that happens to be a cost dial; see "Keys
+# that carry weight".
+models:
+  roles:                # role → tier; only the roles you move
+    implementer: middle # shipped: reviewer, spec-writer, security-hunter = top;
+                        #          implementer, acceptance, security-refuter = middle
+  # claude:             # tier → Claude model; defaults top=opus middle=sonnet low=haiku
+  #   low: haiku
+  codex:                # tier → exact Codex model (+ optional reasoning effort);
+                        # no defaults — without these the tiers do nothing in Codex
+    top:    { model: your-codex-model, effort: high }
+    middle: { model: your-codex-model, effort: medium }
+    low:    { model: your-small-codex-model, effort: low }
+
 git:
   main: main
   branch_prefix: "task/"
@@ -180,15 +197,16 @@ runs the changed zone's command; a reviewer is told to run it itself rather
 than trust a claim. A zone whose verify command is missing or wrong turns
 every review round into a reading exercise.
 
-**`review.model` / `acceptance.model`** — aikit ships **no default here on
-purpose**. Every agent inherits the model the run is already using unless you
-say otherwise, and the temptation is to set the reviewer to something cheap:
-it reads a diff against a rulebook, which sounds like undemanding work. It is
-not. The reviewer is the gate, and the whole claim of this pipeline is that
+**`models`** — every role ships with a tier ([models.md](models.md)): the
+reviewer, spec-writer and hunter on `top`, the builder, acceptance and refuter
+on `middle`. The temptation is to move the reviewer down: it reads a diff
+against a rulebook, which sounds like undemanding work. It is not. The reviewer is the gate, and the whole claim of this pipeline is that
 nothing passes on the author's own word — a gate that misses things returns the
 project to exactly the state it was in before, while still costing a round.
-Move the implementer or the acceptance agent first if you are trimming spend,
-and treat lowering the reviewer as a decision to revisit the moment
+Move the implementer or the acceptance agent to `low` first if you are trimming
+spend — and watch whether the step notes start showing more review rounds,
+because each extra round is another `top` reviewer pass and can cost more than
+the cheaper builder saved. Treat lowering the reviewer as a decision to revisit the moment
 `<tracker>/<milestone>/acceptance.md` starts collecting "acceptance missed
 this" lines.
 
@@ -225,8 +243,9 @@ diff is what the owner reads instead of the routes.
 ## Codex runtime overrides
 
 Codex reuses this configuration and its existing zones, evidence, stand and
-truth commands. Optional model overrides distinguish Codex models from Claude
-aliases without changing the existing `review.model` values:
+truth commands. Tiers map to Codex models through `models.codex` (above). For a
+single role that must run on an exact model regardless of its tier, the
+per-role overrides still win:
 
 ```yaml
 runtime:

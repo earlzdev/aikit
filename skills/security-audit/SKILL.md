@@ -37,9 +37,12 @@ optional `plugin_root`. If there is no `security` block, say so and stop — thi
 skill has nothing to point at until the owner writes one (see
 `docs/security-audit.md`).
 
-`security.model` is optional: pass it as the hunter's spawn model when set.
-**Spawn the refuter on a different model where you can** — that is the point of a
-second set of weights; if only one model is available, spawn it fresh regardless.
+Resolve the hunter's and the refuter's models by
+[docs/models.md](../../docs/models.md) §3 and pass each as that spawn's model. By
+default the hunter is `top` and the refuter `middle`, so **the refuter runs on a
+different model** — that is the point of a second set of weights. If both
+resolve to the same model (one model configured, or an unmapped Codex tier),
+spawn the refuter fresh regardless and say so in the report.
 
 ## Finding aikit's own binaries
 
@@ -128,7 +131,7 @@ transcripts are on disk.
 Bring the stand **down and up again** (`security.stand.down` then `stand.up`) so
 the refuter replays against a fresh state, not the wreckage the hunt left.
 
-Spawn the `security-refuter` agent, fresh, **on a different model where possible**,
+Spawn the `security-refuter` agent, fresh, **on its own tier's model** (see above),
 with no memory of the hunt. Its brief: the `audit.json`, the evidence root and run
 slug, the roles and truth source, and the instruction to replay each exploitable
 finding's PoC and return the `REFUTER VERDICTS` block.

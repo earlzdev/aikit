@@ -185,6 +185,12 @@ nothing in the project.
 Full reference: [`docs/config.md`](docs/config.md). Worked examples:
 [`docs/examples/`](docs/examples/).
 
+Each spawned role runs on a **tier**, not a named model: the reviewer,
+spec-writer and security hunter on `top`, the builder, acceptance and refuter on
+`middle`. Claude Code maps the tiers to `opus` / `sonnet` / `haiku`; in Codex
+you name the model (and reasoning effort) behind each tier once. Table and
+overrides: [`docs/models.md`](docs/models.md).
+
 ## The agents and their lifetimes
 
 Autopilot dispatches; it does not build. Every line of code in a run is written

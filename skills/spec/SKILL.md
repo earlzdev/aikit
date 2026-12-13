@@ -54,8 +54,9 @@ generated contract is the code's output, and the code is being written.
 
 ## 2. Draft — before the first step
 
-Spawn the `spec-writer` agent (pass `review.model.implementer` as its model when
-set, otherwise inherit) with:
+Spawn the `spec-writer` agent (its model resolved by
+[docs/models.md](../../docs/models.md) §3 — tier `top` unless the owner moved it)
+with:
 
 1. `mode: draft`;
 2. the milestone's full text, verbatim;

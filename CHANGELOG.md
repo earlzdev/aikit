@@ -2,6 +2,41 @@
 
 Newest first. What changed, and why.
 
+## 0.8.0 — 2026-12-13
+
+Every spawned role runs on a tier — top, middle or low — and each runtime maps
+the tier to a model.
+
+Until now every role inherited the session's model: an Opus session paid Opus
+rates for every builder turn, and on a small subscription the bulk work used up
+the budget the plan and the gate needed. Naming models per role would not have
+fixed it either, because aikit runs on Claude Code and Codex and the names
+differ and age. A tier is the part that stays true on both.
+
+- **One table decides, in `docs/models.md`.** reviewer, spec-writer and
+  security-hunter are `top`; implementer, acceptance and security-refuter are
+  `middle`; `low` is for the owner to move a role onto. The orchestrating
+  session (plan, autopilot, init) is not spawned and keeps the owner's model.
+- **Claude maps tiers to `opus` / `sonnet` / `haiku`; Codex has no defaults.**
+  The owner names each tier's Codex model once under `models.codex`, with an
+  optional reasoning effort, since on one strong model effort is the tier.
+  Unmapped, Codex falls back as before and the report says the tier was not
+  honoured.
+- **The refuter is on a different model by default.** It used to be the
+  orchestrator's own pick, "where you can"; now the hunter is `top` and the
+  refuter `middle`.
+- **spec-writer gets its own tier** instead of borrowing the implementer's model.
+- **Older keys still work.** `review.model.*`, `acceptance.model` and
+  `security.model` win over the tier on Claude; `runtime.codex.models.<role>`
+  wins on Codex.
+- `codex-kit run --effort` and `run_role`'s `effort` pass a tier's effort as
+  `model_reasoning_effort`, validated as one lowercase word. A resumed builder
+  cannot change it, the same as its model. `fable` joins the Claude aliases the
+  runner rejects.
+- step-loop, spec, acceptance-loop and security-audit resolve models by
+  `docs/models.md`; init asks for the Codex tier models only when it runs in
+  Codex. +2 tests.
+
 ## 0.7.0 — 2026-12-12
 
 A spec the owner reads instead of the code — optional, chosen at init.

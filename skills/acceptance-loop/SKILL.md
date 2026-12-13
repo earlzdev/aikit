@@ -25,9 +25,10 @@ Read `aikit.yml` first: `acceptance` (rounds, model, budget, stand, hands,
 truth, browser, entrypoints, seed, tripwire_ignore), `plan.markers`, `tracker`,
 `evidence`, `language`, and the optional `plugin_root`.
 
-`acceptance.model` is optional: pass it as the spawn's model when set, and
-otherwise spawn without an override so the agent inherits. Do not pick one
-yourself — see `docs/config.md`.
+Resolve the `acceptance` agent's model by [docs/models.md](../../docs/models.md)
+§3 (tier `middle` unless the owner moved it; an explicit `acceptance.model` still
+wins on Claude) and pass it as the spawn's model. Do not pick one yourself — see
+`docs/config.md`.
 
 ## Finding aikit's own binaries
 
@@ -321,7 +322,8 @@ not blind, while what actually harms us is leniency. Measure differently:
 in `<tracker>/<milestone>/acceptance.md`** — "acceptance missed this". That
 file is yours and nothing overwrites it; the gate writes its own verdict beside
 it, in `acceptance-verdict.md`. Three or
-four such lines in a row is the signal to fix this instruction, or to raise the
-agent's model, which is the cheapest lever available. Seeded breakage stays a
+four such lines in a row is the signal to fix this instruction, or to move the
+role up a tier (`models.roles.acceptance: top`), which is the cheapest lever
+available. Seeded breakage stays a
 one-off tool for a specific occasion — when the score has gone bad and it is
 unclear whether the agent got dull or the instruction is poor.

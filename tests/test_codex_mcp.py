@@ -46,6 +46,14 @@ class TestBroker(Fixture):
         self.assertTrue(result["isError"])
         self.assertEqual(json.loads(result["content"][0]["text"])["exit_code"], 7)
 
+    def test_tier_model_and_effort_reach_the_runner(self):
+        result = self.broker.run_role({"role": "reviewer", "brief": "review", "model": "codex-top", "effort": "high"})
+        invocation = json.loads((Path(result["state_path"]).parent / "invocation.json").read_text())["args"]
+        self.assertIn("codex-top", invocation)
+        self.assertIn('model_reasoning_effort="high"', invocation)
+        with self.assertRaises(ValueError):
+            self.broker.run_role({"role": "reviewer", "brief": "review", "effort": "high; rm"})
+
     def test_no_arbitrary_workspace_executable_or_publish_mode(self):
         for key, value in (("project", "/other"), ("codex", "/evil"), ("git_mode", "checkpoint"), ("command", "anything")):
             with self.subTest(key=key), self.assertRaises(ValueError):

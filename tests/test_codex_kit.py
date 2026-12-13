@@ -130,7 +130,7 @@ class TestRuns(Fixture):
     def args(self, **changes):
         values = dict(role="implementer", project=self.project, output=self.base / "build",
                       brief=self.brief, resume=None, model="codex-model", git_mode="local",
-                      timeout=5, codex=str(self.fake), evidence_root=None)
+                      timeout=5, codex=str(self.fake), evidence_root=None, effort=None)
         values.update(changes)
         return argparse.Namespace(**values)
 
@@ -185,13 +185,29 @@ class TestRuns(Fixture):
     def test_resume_cannot_change_role_project_model_or_git_mode(self):
         first = self.args()
         kit.run(first)
-        for field, value in (("role", "security-hunter"), ("model", "different-model"), ("git_mode", "checkpoint")):
+        for field, value in (("role", "security-hunter"), ("model", "different-model"),
+                             ("git_mode", "checkpoint"), ("effort", "high")):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 kit.run(self.args(output=self.base / field, resume=first.output, **{field: value}))
 
+    def test_tier_effort_is_passed_through_and_validated(self):
+        args = self.args(effort="high")
+        self.assertEqual(kit.run(args), 0)
+        call = json.loads((args.output / "invocation.json").read_text())["args"]
+        self.assertIn('model_reasoning_effort="high"', call)
+        self.assertEqual(json.loads((args.output / "state.json").read_text())["effort"], "high")
+        plain = self.args(output=self.base / "plain")
+        kit.run(plain)
+        self.assertFalse(any("model_reasoning_effort" in value for value in
+                             json.loads((plain.output / "invocation.json").read_text())["args"]))
+        for bad in ("High", 'high" -c x="y', "x"):
+            with self.subTest(effort=bad), self.assertRaises(ValueError):
+                kit.run(self.args(effort=bad, output=self.base / ("bad" + str(len(bad)))))
+
     def test_rejects_claude_alias_and_existing_output(self):
-        with self.assertRaises(ValueError):
-            kit.run(self.args(model="sonnet"))
+        for alias in ("sonnet", "opus", "haiku", "fable"):
+            with self.subTest(alias=alias), self.assertRaises(ValueError):
+                kit.run(self.args(model=alias))
         self.assertFalse((self.base / "build").exists())
         kit.run(self.args())
         with self.assertRaises(FileExistsError):

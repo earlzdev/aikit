@@ -48,20 +48,13 @@ verify_all: >-
 
 review:
   reviewer: reviewer
-  # Both models left inherited, deliberately — the keys would go here:
-  #   model:
-  #     implementer: opus
-  #     reviewer: sonnet
-  # This project's reviewer is its only gate before merge, and its steps are
-  # large enough that a weaker implementer costs more in extra review rounds
-  # than it saves per turn.
+  # Models live in the `models` block at the end of this file.
   rounds:
     develop: 3
     fix: 2
 
 acceptance:
   rounds: 3
-  # model: sonnet     # omit the key entirely to inherit the run's model
   budget:
     actions: 120
     minutes: 45
@@ -135,3 +128,16 @@ git:
   main: develop        # work lands here by PR; the release branch is the owner's
   branch_prefix: "task/"
   pr: true
+
+# Which model each role runs on — by tier, so the same file works in Claude
+# Code and Codex. See docs/models.md.
+models:
+  roles:
+    # This project's reviewer is its only gate before merge, and its steps are
+    # large enough that a weaker builder costs more in extra review rounds than
+    # it saves per turn — so the builder goes UP from the shipped `middle`.
+    implementer: top
+  codex:
+    top:    { model: your-codex-model, effort: high }
+    middle: { model: your-codex-model, effort: medium }
+    low:    { model: your-small-codex-model, effort: low }

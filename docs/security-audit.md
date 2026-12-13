@@ -130,8 +130,9 @@ the hunter's good behaviour over a long run.
 
 The refuter's independence is the other half, and also structural: it has no
 Write or Edit tool and cannot file findings of its own, so it validates instead of
-discovering — ideally on a different model, so one set of weights does not bless
-its own mistake.
+discovering — on a different model, so one set of weights does not bless its own
+mistake. By default the hunter is tier `top` and the refuter `middle`
+([models.md](models.md)), so the two differ unless the owner collapses them.
 
 And the audit never fixes. A finding is a change the owner plans and someone else
 builds, reviewed like any other — the finder is never the fixer, the rule the

@@ -129,12 +129,17 @@ or report a capability gap rather than silently substituting a tool.
 ## Models
 
 The caller reads YAML; the runner intentionally does not. Resolve each role's
-model from `runtime.codex.models.<role>` first. Otherwise use an explicitly
-configured existing role model only if it is a Codex model. Claude aliases
-(`opus`, `sonnet`, `haiku`) are invalid in Codex and must not be silently
-translated. If no override exists, pass the orchestrator's current model to
+model by [models.md](models.md) §3: `runtime.codex.models.<role>` first, then
+the role's tier (`models.roles.<role>` or the shipped table) mapped through
+`models.codex.<tier>`. A tier entry may carry an `effort`; pass it as
+`run_role`'s `effort` or `codex-kit run --effort`, which becomes Codex's
+`model_reasoning_effort`. Otherwise use an explicitly configured existing role
+model only if it is a Codex model. Claude aliases (`opus`, `sonnet`, `haiku`,
+`fable`) are invalid in Codex and must not be silently translated. If neither an
+override nor a tier mapping exists, pass the orchestrator's current model to
 `--model` only when its exact supported identifier is observable from CLI
-session configuration or metadata. A separate CLI cannot inherit its parent's
+session configuration or metadata, and report that the role's tier was not
+honoured. A separate CLI cannot inherit its parent's
 model. Never infer a model identifier from a persona, system identity, or
 product name. If the current identifier is unavailable and the owner has
 configured no model, omit the flag and disclose use of the account's CLI

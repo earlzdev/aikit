@@ -63,12 +63,15 @@ HOW:  the invoker states the task, the round cap, who does the building, and
 
 Read `aikit.yml` at the repo root first. You need `zones` (each zone's `paths`,
 `rulebook` and `verify`), `verify_all`, `tracker` (only when you were given a
-step-notes path to write back to), and `review` — including the optional
-`review.model.implementer` and `review.model.reviewer`. When either is set,
-pass it as the spawn's model; when it is absent, spawn without a model override
-and let the agent inherit. Never substitute a model of your own choosing:
-which model gates this project's work is the owner's call, written in their
-config, and `docs/config.md` explains what it costs them.
+step-notes path to write back to), `review`, and `models`.
+
+**Models.** Resolve the `implementer`'s and the `reviewer`'s model by
+[docs/models.md](../../docs/models.md) §3 — each role has a tier (top, middle,
+low), and the runtime maps the tier to a model — and pass each as that spawn's
+model. Never substitute a model of your own choosing: which model gates this
+project's work is the owner's call, written in their config, and
+`docs/config.md` explains what it costs them. Write the resolved models in the
+step notes.
 
 Roles are strictly separated: **the reviewer only reports; building and fixing
 are the builder's alone.** A reviewer never edits files.
