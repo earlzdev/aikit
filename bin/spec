@@ -465,6 +465,13 @@ def hook(stdin: str) -> str | None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    here = str(pathlib.Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    args = sys.argv[1:] if argv is None else argv
+    if args and args[0] == "journeys":
+        from journeys import main as journeys_main
+        return journeys_main(args[1:])
     ap = argparse.ArgumentParser(prog="spec", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -474,6 +481,8 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--c4", help="LikeC4 sources directory (omit when the project has no diagrams)")
     c.add_argument("--model", help="an existing `likec4 export json` file instead of --c4")
     c.add_argument("--likec4", default="npx --no-install likec4", help="how to run the LikeC4 CLI")
+    c.add_argument("--journeys", metavar="SPEC_ROOT", help="check journey references and rule coverage")
+    c.add_argument("--change", help="include the proposed capability overlay for this milestone")
     c.add_argument("--contract", help="OpenAPI file, JSON or block YAML")
     c.add_argument("--tests", action="append", default=[], help="glob of test files, repeatable")
     c.add_argument("--prefix", action="append", default=[], help="rule ID prefix such as BT, repeatable")
@@ -490,6 +499,11 @@ def main(argv: list[str] | None = None) -> int:
     f.add_argument("--guard", action="append", required=True, help="path to protect, repeatable")
     f.add_argument("--root", default=".")
 
+    verify = sub.add_parser("verify-freeze", help="compare guarded contents against the approved snapshot")
+    verify.add_argument("--root", default=".")
+    verify.add_argument("--if-active", action="store_true")
+    verify.add_argument("--expect")
+    sub.add_parser("journeys", help="index, preview, approve, walk and promote behavior changes")
     t = sub.add_parser("thaw", help="lift the freeze")
     t.add_argument("--root", default=".")
     s = sub.add_parser("status", help="say whether the spec is frozen")
@@ -510,16 +524,37 @@ def main(argv: list[str] | None = None) -> int:
             model = load_model(a.c4, a.model, a.likec4) if (a.c4 or a.model) else None
             contract = load_contract(str(root / a.contract)) if a.contract else None
             rx = rule_re(a.prefix)
+            tests = rules_in_tests(root, a.tests, rx)
             report = check(
                 model,
                 mode=a.mode,
                 root=root,
                 contract=contract,
-                tests=rules_in_tests(root, a.tests, rx),
+                tests=tests,
                 rx=rx,
                 path_kinds=a.path_kind or ("container",),
                 strict=a.strict,
             )
+            if a.change and not a.journeys:
+                raise SpecError("--change requires --journeys")
+            if a.journeys:
+                from journeys import catalogue, documents, proposal, approval
+                from aikit_state import inside, identifier
+                folder = inside(root, a.journeys)
+                if a.change:
+                    change = inside(folder, "changes/" + identifier(a.change))
+                    data = approval(folder, change)["proposal"] if a.mode == FINAL else proposal(folder, change)
+                    cases = data["selection"]
+                else:
+                    cases = catalogue(folder, documents(folder / "capabilities"))
+                for key, row in cases.items():
+                    if row.get("question"):
+                        (report.errors if a.strict and a.mode == FINAL else report.warnings).append(
+                            f"{key}: {row['question']}")
+                    for rid in row["rules"]:
+                        if rid not in tests:
+                            (report.errors if a.mode == FINAL else report.info).append(
+                                f"{key}: {rid} has no matching test, check --tests and --prefix")
             print(report.render(a.mode))
             return 1 if report.errors else 0
 
@@ -535,9 +570,21 @@ def main(argv: list[str] | None = None) -> int:
         if root is None:
             raise SpecError(f"{a.root} is not inside a git repository")
         ff = freeze_file(root)
+        from aikit_state import digest, snapshot, read, require, write
         if a.cmd == "freeze":
-            ff.write_text(json.dumps({"milestone": a.milestone, "guards": a.guard}), "utf-8")
+            state = {"milestone": a.milestone, "guards": a.guard, "files": snapshot(root, a.guard)}
+            require(not ff.exists() or read(ff) == state, "already frozen with different contents, inspect before thaw")
+            write(ff, state)
             print(f"frozen for {a.milestone}: {', '.join(a.guard)}")
+        elif a.cmd == "verify-freeze":
+            if not ff.exists() and a.if_active and not a.expect:
+                return 0
+            st = read(ff)
+            require(not a.expect or digest(st) == a.expect, "freeze record changed")
+            before, after = st["files"], snapshot(root, st["guards"])
+            changed = [p for p in sorted(before.keys() | after.keys()) if before.get(p) != after.get(p)]
+            require(not changed, "frozen spec changed: " + ", ".join(changed))
+            print(digest(st))
         elif a.cmd == "thaw":
             ff.unlink(missing_ok=True)
             print("thawed")
@@ -548,7 +595,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print("not frozen")
         return 0
-    except SpecError as exc:
+    except (SpecError, ValueError, OSError, KeyError) as exc:
         print(f"spec: {exc}", file=sys.stderr)
         return 2
 

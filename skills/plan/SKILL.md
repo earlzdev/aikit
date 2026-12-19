@@ -64,6 +64,12 @@ text unchanged, closed ones under `done/`, the general rules kept in the index,
 `plan.milestones` added to `aikit.yml`. Commit it alone, so its diff is pure
 movement.
 
+For manual or parallel worktrees, include the [scheduling metadata](../../docs/worktrees.md)
+before the steps. Identify dependencies, shared contracts and scarce resources.
+Keep IDs stable in both plan formats. For spec.journeys link the proposed
+capabilities and journey IDs in the Spec line. Require acceptance for behavior
+changes. Keep the owner's scenario as extra context for the generated walk.
+
 ## 1. The shape
 
 Two levels, and the distinction is load-bearing:

@@ -753,7 +753,7 @@ def override_path(milestone: str, tracker: pathlib.Path) -> pathlib.Path:
 def run_gate(milestone: str, *, write: bool, tracker: pathlib.Path,
              root: pathlib.Path, lang: str, require_db: bool,
              expect_tree: str | None = None,
-             tree_ignore: tuple[str, ...] = ()) -> int:
+             tree_ignore: tuple[str, ...] = (), journeys=None) -> int:
     path = verdict_path(milestone, root)
     if not path.is_file():
         # No report is "could not", never "good". A run that did not happen
@@ -779,6 +779,15 @@ def run_gate(milestone: str, *, write: bool, tracker: pathlib.Path,
                     overrides=read_overrides(override_path(milestone, tracker)),
                     require_db=require_db, tree=tree,
                     evidence_dir=path.parent)
+    if journeys is not None:
+        from journeys import verify_walk
+        from aikit_state import inside
+        try:
+            verify_walk(inside(pathlib.Path.cwd(), journeys), milestone, json.loads(path.read_text()),
+                        expect_tree, path.parent, not decision.blocked, tree_ignore)
+        except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+            print(f"[verdict] {exc}", file=sys.stderr)
+            return 1
     text = render(report, decision, lang)
     print(text)
     if write:
@@ -1139,8 +1148,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="aikit acceptance gate")
     sub = parser.add_subparsers(dest="command", required=True)
 
+    reviewer = sub.add_parser("review", help="gate one reviewer report and persist the round")
+    reviewer.add_argument("report", type=pathlib.Path)
+    reviewer.add_argument("--ledger", type=pathlib.Path, required=True)
+    reviewer.add_argument("--cap", type=int, required=True)
+    reviewer.add_argument("--round", type=int, required=True)
+    reviewer.add_argument("--expect-commit", help="bind an integration review to this exact clean HEAD")
     gated = sub.add_parser("gate", help="0 — may merge, 1 — blocked")
     gated.add_argument("milestone")
+    gated.add_argument("--journeys", metavar="SPEC_ROOT", help="require approved journey outcomes and build identity")
     gated.add_argument("--write", action="store_true",
                        help="also write the verdict text into the milestone's tracker")
     gated.add_argument("--tracker", type=pathlib.Path, default=pathlib.Path("docs/tracker"))
@@ -1190,6 +1206,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "review":
+        from review import review
+        try:
+            entry = review(args)
+            print(json.dumps(entry))
+            return {"clean": 0, "fix": 1}.get(entry["decision"], 2)
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            print(f"[review] {exc}", file=sys.stderr)
+            return 2
     if args.command == "template":
         print(json.dumps(dict(TEMPLATE, milestone=args.milestone),
                          ensure_ascii=False, indent=2))
@@ -1215,7 +1240,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  dirty: {path}", file=sys.stderr)
         return 0
     return run_gate(args.milestone, write=args.write, tracker=args.tracker,
-                    root=args.root, lang=args.lang, require_db=args.require_db,
+                    root=args.root, lang=args.lang, require_db=args.require_db, journeys=args.journeys,
                     expect_tree=args.expect_tree, tree_ignore=tuple(args.tree_ignore))
 
 

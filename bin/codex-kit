@@ -58,6 +58,7 @@ def project_root(project: Path) -> Path:
 
 def safe_artifact(project: Path, target: Path, *, directory: bool = False) -> Path:
     """Artifacts inside the tree must not contaminate snapshots or tripwires."""
+    project = project.resolve()
     target = target.resolve()
     if target == project or target in project.parents or target == ROOT or target in ROOT.parents:
         raise ValueError("artifact output cannot contain the project or package")
@@ -73,6 +74,7 @@ def safe_artifact(project: Path, target: Path, *, directory: bool = False) -> Pa
 
 
 def capture(project: Path) -> dict:
+    project = project.resolve()
     paths = set(git(project, "ls-files", "--cached", "--others", "--exclude-standard", "-z").split(b"\0"))
     files = {}
     for raw in sorted(paths - {b""}):
@@ -231,7 +233,7 @@ def command(role: str, project: Path, output: Path, model: str | None,
     return args
 
 
-def terminate(process: subprocess.Popen) -> None:
+def terminate(process: subprocess.Popen, grace=5) -> None:
     # The parent may already have exited while a shell child remains alive.
     try:
         os.killpg(process.pid, signal.SIGTERM)
@@ -239,7 +241,7 @@ def terminate(process: subprocess.Popen) -> None:
         pass
     if process.poll() is None:
         try:
-            process.wait(timeout=5)
+            process.wait(timeout=grace)
         except subprocess.TimeoutExpired:
             pass
     try:
@@ -250,8 +252,14 @@ def terminate(process: subprocess.Popen) -> None:
         process.wait()
 
 
-def interrupt(*_args) -> None:
-    raise KeyboardInterrupt
+def check_freeze(project, expected=None):
+    cmd = [sys.executable, str(ROOT / "bin/spec"), "verify-freeze", "--if-active"]
+    if expected:
+        cmd.extend(["--expect", expected])
+    result = subprocess.run(cmd, cwd=project, text=True, capture_output=True, timeout=30)
+    if result.returncode:
+        raise OSError(result.stderr.strip())
+    return result.stdout.strip()
 
 
 def run(args: argparse.Namespace) -> int:
@@ -290,6 +298,7 @@ def run(args: argparse.Namespace) -> int:
         session = str(uuid.UUID(previous["session_id"]))
     argv = command(args.role, project, output, args.model, args.git_mode, session, args.codex, evidence,
                    args.effort)
+    frozen = check_freeze(project)
     output.mkdir(parents=True, exist_ok=False)
     (output / "scratch").mkdir()
     state = {"version": 1, "role": args.role, "project": str(project), "package": str(ROOT),
@@ -298,22 +307,40 @@ def run(args: argparse.Namespace) -> int:
     write_json(output / "state.json", state)
     process = None
     returncode = 1
+    # Popen starts an independent process group. Defer signals until we
+    # have its handle, so interruption during spawn cannot orphan the group.
+    interrupted = False
+
+    def interrupt(*_args):
+        nonlocal interrupted
+        interrupted = True
+        if process is not None:
+            raise KeyboardInterrupt
+
     previous_sigterm = signal.signal(signal.SIGTERM, interrupt)
+    previous_sigint = signal.signal(signal.SIGINT, interrupt)
     try:
         with (output / "events.jsonl").open("w") as events, (output / "stderr.txt").open("w") as errors:
             process = subprocess.Popen(argv, cwd=project, stdin=subprocess.PIPE,
                                        stdout=events, stderr=errors, text=True, start_new_session=True)
             try:
+                if interrupted:
+                    raise KeyboardInterrupt
                 scratch_note = f"\n\nWritable verification scratch directory: {output / 'scratch'}\n"
                 process.communicate(brief + scratch_note if args.role in READ_ONLY else brief, timeout=args.timeout)
                 returncode = process.returncode
                 state["status"] = "completed" if returncode == 0 else "failed"
             except subprocess.TimeoutExpired:
-                terminate(process)
                 state["status"], returncode = "timed_out", 124
             except KeyboardInterrupt:
-                terminate(process)
                 state["status"], returncode = "interrupted", 130
+        # Stop any surviving shell children before validating the spec.
+        terminate(process)
+        process = None
+        if interrupted and returncode == 0:
+            state["status"], returncode = "interrupted", 130
+        if frozen and returncode == 0:
+            check_freeze(project, frozen)
         turn_completed = False
         for line in (output / "events.jsonl").read_text().splitlines():
             try:
@@ -323,7 +350,8 @@ def run(args: argparse.Namespace) -> int:
                 elif event.get("type") == "turn.completed":
                     turn_completed = True
                 elif event.get("type") == "turn.failed":
-                    state["status"], returncode = "failed", returncode or 1
+                    if state["status"] not in ("interrupted", "timed_out"):
+                        state["status"], returncode = "failed", returncode or 1
             except (ValueError, KeyError, TypeError):
                 continue
         report = output / "report.txt"
@@ -335,11 +363,16 @@ def run(args: argparse.Namespace) -> int:
     except KeyboardInterrupt:
         state["status"], returncode = "interrupted", 130
     finally:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
         if process is not None:
             terminate(process)
+        if interrupted and returncode == 0:
+            state["status"], returncode = "interrupted", 130
         state["finished"], state["exit_code"] = time.time(), returncode
         write_json(output / "state.json", state)
         signal.signal(signal.SIGTERM, previous_sigterm)
+        signal.signal(signal.SIGINT, previous_sigint)
     print(json.dumps({"status": state["status"], "session_id": state["session_id"],
                       "report": str(output / "report.txt"), "state": str(output / "state.json")}))
     return returncode

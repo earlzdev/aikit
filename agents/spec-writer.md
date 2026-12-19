@@ -40,6 +40,11 @@ them against the contract. A container (and any element whose code lives in one
 place) carries `metadata { path 'src/…' }`. A screen carries
 `link ./screens/<name>.png 'Screen'`.
 
+When given a journey overlay, follow the journey format in the supplied
+plugin's docs/journeys.md. Write proposed capability copies only under the
+change, leave current files and approval records alone. Preserve stable IDs.
+During sync report mismatches as defects. Never edit approved expectations.
+
 ## Mode `draft` — before any code
 
 Your brief: the milestone's full text, the spec paths, and `$AIKIT`.

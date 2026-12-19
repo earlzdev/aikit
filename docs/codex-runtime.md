@@ -5,11 +5,19 @@ skills and agent procedures; those remain the source of the pipeline rules.
 
 ## Installation and binaries
 
-**The spec freeze is not enforced in Codex.** Role sessions run with hooks
-disabled, so the PreToolUse hook that denies edits to frozen spec paths does not
-fire there. The rule still holds through the reviewer, which treats any change to
-a frozen path in a step's diff as High (the `spec` skill, §3). `spec-writer` is
-a role like the others: fresh for each draft and each sync, never held.
+The runner verifies the frozen content before a role and again before
+accepting successful completion. The Claude PreToolUse hook is disabled in
+Codex, so an attempted write may still reach disk. A changed or missing
+snapshot blocks the step. Preserve the token from `bin/spec verify-freeze`
+and check it on resume. A reviewer also treats any frozen-path change as High.
+Use a fresh spec-writer for draft and sync. For local draft reviews, retain
+a codex-kit snapshot and diff it before the next commit.
+
+For [worktrees](worktrees.md), start each session in its own checkout.
+Check the bound project shown in the broker's tool description against the
+checkout before dispatch. Never share a broker between worktrees. A request
+cancellation for the active ID, EOF, SIGINT or SIGTERM stops its runner group.
+This leaves any edits already made in place. Inspect them before continuing.
 
 Build with `python3 bin/codex-kit build --output out/codex`. The generated
 `out/codex/aikit` is a self-contained plugin with all the skills, all the role

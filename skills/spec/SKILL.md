@@ -5,6 +5,20 @@ description: Keep the project's diagrams true — draw a milestone's scenarios a
 
 # spec — the owner reads diagrams, so the diagrams must be true
 
+In Codex, read [the runtime contract](../../docs/codex-runtime.md) first.
+Use its package root, role dispatch, snapshots and Git rules instead of Claude
+cache, TaskStop or commit instructions below. In local mode save draft and
+final snapshots under ignored evidence with codex-kit snapshot. Use codex-kit
+diff against the draft for the final review before changing HEAD. Keep only
+spec paths in that review. Reference the saved snapshots in the tracker.
+
+When spec.journeys is configured follow [journeys](../../docs/journeys.md).
+Give the writer the milestone ID and overlay directory. Preview alongside
+the diagrams and record the draft decision with journeys approve. Verify
+the approved overlay on resume. Include capabilities and the change directory
+in the freeze and keep behavior unchanged during diagram sync. For journey-only
+projects verify the overlay even without diagrams or a contract.
+
 <!--
 WHAT: the draft → freeze → sync cycle around one milestone, and the manual
       `check` and `rules` commands.
@@ -35,11 +49,14 @@ Every phase below runs the same command, built once from the config:
 "$AIKIT/bin/spec" check --mode <draft|final> \
   [--c4 <spec.c4> --likec4 "<spec.likec4, default: npx --no-install likec4>"] \
   [--contract <spec.contract.file>] \
+  [--journeys <spec.journeys> --change <milestone>]  \
   [--tests <glob>]…          # spec.tests, one flag per glob
   [--prefix <P>]…            # spec.prefixes, one flag per prefix
   [--strict]                 # spec.strict: open questions fail a final check
 ```
 
+Use --journeys for opted-in projects and --change only for an active overlay.
+Run the final check after approval. Every journey rule needs a configured test.
 Omit `--c4` when `spec.c4` is absent (a project without diagrams still gets its
 contract checked), and `--contract` when `spec.contract` is absent. Exit 0 is
 clean, 1 is findings, 2 is "could not read the inputs" — the diagrams do not
@@ -91,6 +108,12 @@ it at the gate, the answer goes into the draft first — never only into a brief
 ```bash
 "$AIKIT/bin/spec" freeze <milestone> --guard <path>…     # the guards from §1
 ```
+
+Save the token from `bin/spec verify-freeze` in the tracker and pass it to
+each step. Run `bin/spec verify-freeze --expect TOKEN` before thaw and on
+resume. A missing or changed snapshot stops the run. Show the changed paths
+and reconcile with the owner before replacing the freeze. This content check
+covers shell writes on both platforms. The following hook applies to Claude.
 
 From now until §4, aikit's PreToolUse hook denies `Edit` and `Write` on those
 paths, in every agent. It is a fence, not the whole wall — a shell can still

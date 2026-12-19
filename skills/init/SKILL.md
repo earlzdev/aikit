@@ -19,6 +19,13 @@ HOW:  §1 look, §2 ask, §3 write (and scaffold `spec/`), §4 the harness,
       §5 prove it.
 -->
 
+Offer [short user journeys](../../docs/journeys.md) as an opt-in under
+spec.journeys. Preview a first capability using existing product observations,
+tests and diagrams. Flag uncertainty for owner review before writing.
+Preserve existing paths and plans. In Codex the hook probe below tests only
+the hook command. Prove content enforcement using verify-freeze, including
+an attempted change in a disposable fixture. Never replace an active freeze.
+
 ## 1. Look before asking
 
 Read the repo and answer as much as you can yourself. Asking about something

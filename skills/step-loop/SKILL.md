@@ -122,6 +122,17 @@ file and Medium in another for no reason.
 Only Critical and High are counted in the `VERDICT:` line and block the loop.
 Medium and Low accumulate in the report body — see the carry-over rule.
 
+## Required checks for both runtimes
+
+With a freeze, run `bin/spec verify-freeze --expect TOKEN` at entry, after
+every build or fix and before accepting a verdict. With a journey change,
+run `bin/spec journeys verify M12 --spec SPEC` at the same boundaries and
+give both roles the approved cases and rule IDs. Any drift stops the step.
+In Codex use the shipped read-only reviewer. If review.reviewer names a
+project persona, locate its Markdown procedure and pass it as supplemental
+review criteria to that role. Never inherit expanded permissions. Report
+a missing persona or incompatible procedure instead of silently substituting.
+
 ## Phase 0 — baseline
 
 Record the current git state so every later change is a reviewable diff:
@@ -202,6 +213,14 @@ id on it. Its prompt MUST contain:
    this step, verbatim.
 6. The requirement that the report ends with exactly one line: `VERDICT: CLEAN`
    or `VERDICT: <n> critical, <m> high`.
+
+Save the full unedited report under ignored evidence. Before fixing anything
+run `bin/verdict review REPORT --ledger LEDGER --round N --cap CAP` with
+one durable ledger per milestone and step, including separate acceptance fix
+steps. Reuse it across restarts. Exit 0 closes review, 1 permits the next
+fix, 2 stops for a malformed report, disagreement, sequence error or cap.
+Never proceed on a missing verdict. Semantic reversals still require the
+disagreement check below. A reviewer blocked from verifying must report High.
 
 ## Phase 3 — fix, then decide
 

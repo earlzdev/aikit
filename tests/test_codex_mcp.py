@@ -69,3 +69,48 @@ class TestBroker(Fixture):
         for timeout in (True, 0, 601, "10"):
             with self.subTest(timeout=timeout), self.assertRaises(ValueError):
                 self.broker.run_role({"role": "implementer", "brief": "build", "timeout": timeout})
+
+    def test_cancellation_and_disconnect_stop_late_writes(self):
+        import subprocess
+        import sys
+        import time
+
+        fake = self.base / "codex"
+        fake.write_text(FAKE.replace('if brief == "timeout":', '''
+subprocess.Popen([sys.executable, "-c", "import time,pathlib; time.sleep(.8); pathlib.Path('late').touch()"])
+pathlib.Path("ready").touch()
+time.sleep(1)
+if False:'''))
+        for method in ("cancel", "eof", "signal"):
+            with self.subTest(method=method), subprocess.Popen(
+                [sys.executable, str(ROOT / "bin/codex-mcp")], cwd=self.project,
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+            ) as child:
+                def send(name, params, **extra):
+                    print(json.dumps(dict(method=name, params=params, **extra)), file=child.stdin, flush=True)
+
+                ready = self.project / "ready"
+                ready.unlink(missing_ok=True)
+                send("tools/call", {"name": "run_role", "arguments": {
+                    "role": "implementer", "brief": "build", "timeout": 5}}, id=1)
+                for _ in range(250):
+                    if ready.exists():
+                        break
+                    time.sleep(.02)
+                self.assertTrue(ready.exists())
+                if method == "cancel":
+                    send("notifications/cancelled", {"requestId": 2})
+                    send("ping", {}, id=3)
+                    self.assertEqual(json.loads(child.stdout.readline())["id"], 3)
+                    send("notifications/cancelled", {"requestId": 1})
+                    send("ping", {}, id=4)
+                    self.assertEqual(json.loads(child.stdout.readline())["id"], 4)
+                if method == "signal":
+                    child.terminate()
+                child.stdin.close()
+                child.wait(timeout=10)
+                time.sleep(.9)
+                self.assertFalse((self.project / "late").exists())
+                states = list(self.broker.runs.glob("*/state.json"))
+                self.assertTrue(states)
+                self.assertTrue(all(json.loads(p.read_text())["status"] == "interrupted" for p in states))

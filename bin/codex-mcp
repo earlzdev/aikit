@@ -17,6 +17,8 @@ import signal
 import subprocess
 import sys
 import uuid
+import threading
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 loader = importlib.machinery.SourceFileLoader("aikit_broker_runner", str(ROOT / "bin/codex-kit"))
@@ -47,6 +49,7 @@ class Broker:
         self.evidence = evidence.resolve()
         self.runs = self.evidence / "codex-roles"
         self.active = None
+        self.cancel = threading.Event()
 
     def run_role(self, args: dict) -> dict:
         if set(args) - set(SCHEMA["properties"]):
@@ -98,9 +101,18 @@ class Broker:
                                    stderr=subprocess.PIPE, text=True, start_new_session=True)
         self.active = process
         try:
-            stdout, stderr = process.communicate(timeout=timeout + 20)
+            deadline = time.monotonic() + timeout + 20
+            while True:
+                if self.cancel.is_set():
+                    kit.terminate(process, grace=10)
+                try:
+                    stdout, stderr = process.communicate(timeout=0.1)
+                    break
+                except subprocess.TimeoutExpired:
+                    if time.monotonic() >= deadline:
+                        raise
         finally:
-            kit.terminate(process)
+            kit.terminate(process, grace=10)
             self.active = None
         result = subprocess.CompletedProcess(argv, process.returncode, stdout, stderr)
         state_path, report_path = output / "state.json", output / "report.txt"
@@ -121,7 +133,7 @@ class Broker:
         if method == "ping":
             return {}
         if method == "tools/list":
-            return {"tools": [{"name": "run_role", "description": "Run an isolated aikit Codex role in this workspace. Held builders/hunters may resume a broker run ID. Reviewers, acceptance and refuters always start fresh. Local-only; no checkpoint/publish mode.",
+            return {"tools": [{"name": "run_role", "description": f"Run an isolated aikit Codex role in {self.project}. Held builders/hunters may resume a broker run ID. Reviewers, acceptance and refuters always start fresh. Local-only; no checkpoint/publish mode.",
                                "inputSchema": SCHEMA,
                                "annotations": {"readOnlyHint": False, "destructiveHint": True,
                                                "idempotentHint": False, "openWorldHint": True}}]}
@@ -141,24 +153,59 @@ def main() -> int:
     args = parser.parse_args()
     evidence = args.evidence_root or args.project / ".acceptance"
     broker = Broker(args.project, evidence)
+    # Keep stdin responsive while a single role owns this workspace.
+    output_lock = threading.Lock()
+    worker = active_id = None
+
+    def send(message):
+        with output_lock:
+            print(json.dumps({"jsonrpc": "2.0", **message}), flush=True)
+
+    def serve(request):
+        try:
+            result = broker.request(request["method"], request.get("params", {}))
+            response = {"id": request["id"], "result": result}
+        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
+            response = {"id": request["id"], "error": {"code": -32602, "message": str(exc)}}
+        if request["method"] != "tools/call" or not broker.cancel.is_set():
+            send(response)
+
     def stop(*_args):
-        if broker.active is not None:
-            kit.terminate(broker.active)
         raise SystemExit(0)
+
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
-    for line in sys.stdin:
-        request = None
-        try:
-            request = json.loads(line)
-            if "id" not in request:  # initialized/cancelled notifications
+    try:
+        for line in sys.stdin:
+            try:
+                request = json.loads(line)
+                if not isinstance(request, dict) or not isinstance(request.get("params", {}), dict) or "method" not in request:
+                    raise ValueError("invalid request")
+            except ValueError as exc:
+                send({"id": None, "error": {"code": -32600, "message": str(exc)}})
                 continue
-            result = broker.request(request["method"], request.get("params", {}))
-            response = {"jsonrpc": "2.0", "id": request["id"], "result": result}
-        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
-            response = {"jsonrpc": "2.0", "id": request.get("id") if isinstance(request, dict) else None,
-                        "error": {"code": -32602, "message": str(exc)}}
-        print(json.dumps(response), flush=True)
+            if "id" not in request:
+                if (request["method"] == "notifications/cancelled" and worker
+                        and request.get("params", {}).get("requestId") == active_id):
+                    broker.cancel.set()
+                    worker.join()
+                continue
+            if request["method"] != "tools/call":
+                serve(request)
+                continue
+            if worker and worker.is_alive():
+                worker.join(timeout=0.01)
+                if worker.is_alive():
+                    send({"id": request["id"], "error": {"code": -32000, "message": "role busy"}})
+                    continue
+            broker.cancel.clear()
+            active_id = request["id"]
+            worker = threading.Thread(target=serve, args=(request,))
+            worker.start()
+    finally:
+        broker.cancel.set()
+        if worker and worker.ident is not None:
+            worker.join()
     return 0
 
 

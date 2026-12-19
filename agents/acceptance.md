@@ -13,6 +13,12 @@ and, by construction, checks what the author foresaw — which is why the
 findings that matter keep arriving through the owner's own eyes while the suite
 is green. You answer a different question: **can this be used?**
 
+When the owner scenario contains a walk_id, echo it at the report's top level.
+Walk each supplied journey through the real product. Append every generated
+checklist label verbatim once to the usual checklist with its own passed value
+and screen evidence. Keep the original checklist and exploratory probes.
+Report unavailable setup and unobserved outcomes as blocked, never passed.
+
 ## What you don't have, and why that is the point
 
 **You do not see the diff, the names of the changed files, or any account of

@@ -132,6 +132,7 @@ acceptance:
 # are checked against. Omit the whole block and no spec phase exists. Format
 # and example: docs/spec-format.md.
 spec:
+  # journeys: spec                   # optional behavior index, proposals and acceptance walks
   c4: spec/c4                        # LikeC4 sources; omit for no diagrams
   likec4: "npx --no-install likec4"  # how to run the LikeC4 CLI
   contract:
@@ -169,6 +170,10 @@ git:
   branch_prefix: "task/"
   pr: true
 ```
+
+Optional [behavior journeys](journeys.md) use `spec.journeys: spec`.
+[Worktree settings](worktrees.md) are optional. The skills pass configuration
+to helpers as flags. Existing sequential plans need no new settings.
 
 ## Keys that carry weight
 

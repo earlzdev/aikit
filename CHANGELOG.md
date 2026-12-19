@@ -2,6 +2,24 @@
 
 Newest first. What changed, and why.
 
+## 0.9.0 — 2026-12-19
+
+### User journeys and acceptance
+
+- Describe a feature with short Given/When/Then cases. Enable `spec.journeys` to preview changes, record approval and generate a Markdown index.
+- Turn approved cases into acceptance walks. Each expected outcome needs evidence from the tested build. Stale results block promotion.
+
+### Worktrees and review
+
+- Open a milestone with `/aikit:worktree M12` or schedule independent milestones with `/aikit:autopilot --parallel 3`. Both read the same plan. Manual sessions retain ownership and ordinary autopilot stays sequential.
+- Track review rounds and repeated findings. Integration requires a clean review tied to the candidate commit.
+- Verify frozen spec contents in Claude Code and Codex. Codex detects changes after a write. The Claude hook also blocks matched editing tools.
+- Stop Codex role processes on MCP cancellation or disconnect. Resolve macOS path aliases consistently when checking snapshots and evidence.
+
+### Verification
+
+The 225-test suite passed. A disposable project exercised live Codex implementation, review and acceptance, followed by two local integrations. Parallel scheduling used scripted workers. Claude Code plugin validation passed. Live Claude sessions and fully autonomous parallel model runs remain unverified.
+
 ## 0.8.0 — 2026-12-13
 
 Every spawned role runs on a tier — top, middle or low — and each runtime maps

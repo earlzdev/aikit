@@ -1,0 +1,20 @@
+specification {
+  element actor
+  element system
+}
+model {
+  child = actor 'Child'
+  parent = actor 'Parent'
+  app = system 'Tasks'
+}
+views {
+  dynamic view bonus {
+    title 'Earn minutes'
+    variant sequence
+    child -> app 'Finishes the task'
+    parent -> app 'Approves · BT-3'
+    app -> child 'Shows new balance'
+    parent -> app 'Repeats approval · BT-4'
+    app -> child 'Balance stays the same'
+  }
+}

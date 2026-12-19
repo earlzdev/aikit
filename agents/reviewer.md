@@ -34,6 +34,11 @@ verbatim**, and **the project's own rules**. Nothing else.
    — locate the change that addresses it, confirm it is present and correct —
    before starting your own review. State the result per item.
 
+Check supplied journey outcomes against the implementation and rule tests.
+Check architecture boundaries in the zone rules and supplied decisions.
+Report a failed or unavailable mandatory verification as High or Critical.
+Use one Markdown row per issue with plain English severity in column one.
+
 ## Severity
 
 Use the ladder in the step-loop skill exactly as written there. Do not

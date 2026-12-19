@@ -137,6 +137,24 @@ or a single piece on its own — each skill is invocable by name:
 /aikit:spec check                # are the diagrams still true to the code?
 ```
 
+## Understand a feature and try it
+
+Open the [example behavior index](docs/examples/behavior/README.md).
+With [journeys](docs/journeys.md) enabled, the same short Given/When/Then
+cases drive change review and independent acceptance walks. A new case starts
+as **Not run**. Each expected outcome needs a capture from the tested build.
+
+## Work on independent milestones
+
+```
+/aikit:worktree M12              # open or resume a manual feature
+/aikit:autopilot --parallel 3    # schedule up to three independent workers
+```
+
+Both use the [same plan](docs/worktrees.md). Manual claims stay separate.
+Each worker stops before integration. Review and walk the combined product
+in a separate checkout before merging. Existing autopilot stays sequential.
+
 ## Read diagrams, not code
 
 Optional, chosen at `/aikit:init`. Each milestone's scenarios are drawn as
@@ -144,7 +162,8 @@ Optional, chosen at `/aikit:init`. Each milestone's scenarios are drawn as
 and every case — no network, a double tap, no rights, a limit — as its own
 branch, with the rule it follows (`BT-4`) or a red open question (`❓ Q-3`) where
 nobody has decided yet. You approve the drawing; then it is **frozen** while
-the milestone is built, and a hook denies edits to it. Builders report where the
+the milestone is built. Both runtimes check frozen contents and the Claude
+hook also denies edits through matched editing tools. Builders report where the
 code had to differ instead of redrawing it. After the last step, one
 `spec-writer` reconciles the diagrams with the code, and `bin/spec check` has to
 pass:
@@ -221,7 +240,7 @@ contents.
 ## What ships
 
 ```
-skills/     init · plan · spec · step-loop · acceptance-loop · autopilot · security-audit
+skills/     init · plan · spec · worktree · step-loop · acceptance-loop · autopilot · security-audit
 agents/     implementer · reviewer · acceptance · spec-writer · security-*
 bin/        verdict (the gate) · drive (browser hands) · probe · spec (the spec check and freeze)
 hooks/      the spec freeze — denies edits to approved diagrams during a build

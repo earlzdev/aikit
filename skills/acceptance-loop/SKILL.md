@@ -30,6 +30,15 @@ Resolve the `acceptance` agent's model by [docs/models.md](../../docs/models.md)
 wins on Claude) and pass it as the spawn's model. Do not pick one yourself — see
 `docs/config.md`.
 
+## When the milestone has approved journeys
+
+Follow [journeys](../../docs/journeys.md) on every round. Generate the walk
+after startup and before dispatch. Include the walk JSON as part of the owner
+scenario, preserving the original checklist and exploratory probes. Supply
+--journeys SPEC on every verdict gate, including --write, and pass the same
+tripwire exclusions at walk creation. Preserve the final evidence until
+promotion. A missing setup blocks the walk. Never accept a simulated pass.
+
 ## Finding aikit's own binaries
 
 ```bash
@@ -261,6 +270,12 @@ the task, delegated, with `review.rounds.fix` as the cap and this milestone's
 its implementer is as fresh as the rest. A fix arriving after
 acceptance deserves a review round of its own, and dispatching it keeps the
 orchestrator out of the diff exactly as §2 of `autopilot` requires.
+
+For a spec-enabled project, restore the freeze before these repairs, pass
+the guards, token, approved cases and deviations path through step-loop, then
+repeat spec sync and final validation after each repair. Refresh capture
+requests and run the entire acceptance round on the new build. Do not edit
+approved expectations to match a failed walk.
 
 After each fix:
 

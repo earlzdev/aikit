@@ -39,7 +39,7 @@ class Fixture(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.base = Path(self.tmp.name)
+        self.base = Path(self.tmp.name).resolve()
         self.project = self.base / "project"
         self.project.mkdir()
         subprocess.run(["git", "init", "-q", str(self.project)], check=True)
@@ -175,6 +175,17 @@ class TestRuns(Fixture):
                 self.assertNotEqual(json.loads((args.output / "state.json").read_text())["status"], "completed")
                 with self.assertRaises(ValueError):
                     kit.run(self.args(output=self.base / (message + "-resume"), resume=args.output))
+
+    def test_completed_role_cannot_pass_after_changing_frozen_spec(self):
+        subprocess.run([ROOT / "bin/spec", "freeze", "M1", "--guard", "source.txt"],
+                       cwd=self.project, check=True)
+        self.fake.write_text(FAKE.replace("brief = sys.stdin.read()",
+                            "brief = sys.stdin.read()\npathlib.Path('source.txt').write_text('drift')"))
+        args = self.args()
+        self.assertNotEqual(kit.run(args), 0)
+        state = json.loads((args.output / "state.json").read_text())
+        self.assertEqual(state["status"], "failed")
+        self.assertIn("frozen spec changed", state["error"])
 
     def test_timeout_stops_worker(self):
         self.brief.write_text("timeout")

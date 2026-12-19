@@ -1,0 +1,445 @@
+#!/usr/bin/env python3
+"""Claim Git worktrees and schedule independent milestones from aikit's plan."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import signal
+import secrets
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from aikit_state import digest, identifier, inside, lock, read, require, write
+
+
+def git(cwd, *args):
+    p = subprocess.run(["git", *args], cwd=cwd, text=True, capture_output=True, timeout=120)
+    require(p.returncode == 0, p.stderr.strip() or f"git {args[0]} failed")
+    return p.stdout.strip()
+
+
+def plan(root, filename, split):
+    """Titles and done-when text can use any language. IDs and metadata are stable."""
+    source = inside(root, filename)
+    text = source.read_text()
+    entries = {}
+    if split:
+        for glyph, key, link in re.findall(r"(?m)^[-*] ([→✅]) (M\d+)\b.*?\[[^]]+\]\(([^)]+)\)", text):
+            path = inside(root, (source.parent / link).resolve())
+            require(inside(root, split) in path.parents, f"invalid milestone link for {key}")
+            body = path.read_text()
+            require(re.search(rf"(?m)^## {glyph} {key}\b", body), f"index disagrees with {key}")
+            require(key not in entries, f"duplicate {key}")
+            entries[key] = (glyph, body, path)
+    else:
+        for body in re.split(r"(?m)(?=^## )", text):
+            match = re.match(r"## ([→✅]) (M\d+)\b", body)
+            if match:
+                glyph, key = match.groups()
+                require(key not in entries, f"duplicate {key}")
+                entries[key] = (glyph, body, source)
+    require(entries, "no milestones found, check --plan and --milestones")
+    result = {}
+    for key, (glyph, body, path) in entries.items():
+        def values(label):
+            rows = re.findall(rf"(?im)^[ \t]*{label}:[ \t]*(.*)$", body)
+            require(len(rows) <= 1, f"duplicate {label} in {key}")
+            if not rows or rows[0].strip().lower() == "none":
+                return []
+            return [identifier(v.strip()) for v in rows[0].split(",")]
+        deps = values("Depends on")
+        require(set(deps) <= entries.keys(), f"unknown dependency of {key}")
+        result[key] = dict(done=glyph == "✅", depends=deps, resources=values("Resources"),
+                           capabilities=values("Capabilities"), path=str(path.relative_to(root)),
+                           fingerprint=digest(body.strip()))
+    seen = set()
+
+    def visit(key, stack):
+        require(key not in stack, f"dependency cycle at {key}")
+        if key not in seen:
+            for dep in result[key]["depends"]:
+                visit(dep, stack | {key})
+            seen.add(key)
+
+    for key in result:
+        visit(key, set())
+    return result
+
+
+def conflicting(a, b):
+    return (not a["capabilities"] or not b["capabilities"]
+            or bool(set(a["capabilities"]) & set(b["capabilities"]))
+            or bool(set(a["resources"]) & set(b["resources"])))
+
+
+def alive(pid):
+    if not pid:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+
+
+class Registry:
+    def __init__(self, a):
+        self.root = Path(git(".", "rev-parse", "--show-toplevel")).resolve()
+        self.common = Path(git(self.root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+        self.home = self.common / "aikit-worktrees"
+        self.path = self.home / "claims.json"
+        self.args = a
+        self.directory = (Path(a.directory).resolve() if a.directory else
+                          self.common.parent.parent / (self.common.parent.name + "-worktrees"))
+        require(self.directory != self.root and self.root not in self.directory.parents,
+                "worktree directory must be outside this checkout")
+        self.tasks = plan(self.root, a.plan, a.milestones)
+
+    def save(self):
+        write(self.path, self.claims)
+
+    def load(self):
+        self.claims = read(self.path) if self.path.exists() else {}
+        # A claim outlives the original plan entry. Refresh its completion
+        # flag when the plan changes, including registries from older runs.
+        for key, row in self.claims.items():
+            if key in self.tasks:
+                row["done"] = self.tasks[key]["done"]
+
+    def integrated(self, key):
+        row = self.claims.get(key)
+        if not row:
+            return self.tasks[key]["done"]
+        if row["phase"] != "integrated":
+            return False
+        return subprocess.run(["git", "merge-base", "--is-ancestor", row["integrated"], self.args.base],
+                              cwd=self.root, capture_output=True).returncode == 0
+
+    def reason(self, key, manual=False):
+        task = self.tasks[key]
+        if task["done"]:
+            return "done"
+        for dep in task["depends"]:
+            if not self.integrated(dep):
+                return "waiting for " + dep
+        for other, row in self.claims.items():
+            if manual and not set(task["resources"]).intersection(row["resources"]):
+                continue
+            if other != key and row["phase"] != "integrated" and conflicting(task, row):
+                return "shared or unspecified scope with " + other
+        return ""
+
+    def check(self, row):
+        path = Path(row["path"])
+        require(path.is_dir() and Path(git(path, "rev-parse", "--show-toplevel")).resolve() == path
+                and git(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
+                == str(self.common) and git(path, "branch", "--show-current") == row["branch"],
+                "missing or changed worktree, inspect git worktree list")
+        return path
+
+    def claim(self, key, owner):
+        require(key in self.tasks, f"unknown milestone {key}")
+        if key in self.claims:
+            row = self.claims[key]
+            if row["phase"] != "integrated":
+                self.check(row)
+            return row
+        reason = self.reason(key, manual=owner == "manual")
+        require(not reason, reason)
+        task = self.tasks[key]
+        base = git(self.root, "rev-parse", "--verify", "--end-of-options", self.args.base + "^{commit}")
+        branch = self.args.prefix + key
+        git(self.root, "check-ref-format", "--branch", branch)
+        path = (Path(self.args.attach).resolve() if self.args.attach else self.directory / key)
+        require(path != self.root and self.root not in path.parents,
+                "invalid worktree location")
+        row = dict(task, owner=owner, path=str(path), branch=branch, base=base, phase="reserved",
+                   target=self.args.base, namespace="aikit-" + digest([str(self.common), key])[:12])
+        if self.args.attach:
+            self.check(row)
+            git(path, "merge-base", "--is-ancestor", base, "HEAD")
+        else:
+            require(not path.exists(), "worktree exists, inspect it and use --attach")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            git(self.root, "worktree", "add", "-b", branch, str(path), base)
+        self.claims[key] = row
+        self.save()
+        return row
+
+    def start(self, key, row):
+        path = self.check(row)
+        task = self.tasks[key]
+        require(task["fingerprint"] == row["fingerprint"] == plan(path, self.args.plan,
+                self.args.milestones)[key]["fingerprint"], "plan differs from checkout, reconcile first")
+        env = dict(os.environ, AIKIT_MILESTONE=key, AIKIT_NAMESPACE=row["namespace"],
+                   AIKIT_PLAN=task["path"], AIKIT_WORKTREE=str(path))
+        log = self.home / f"{key}.log"
+        command = [self.args.worker, key]
+        output = self.home / f"{key}-{secrets.token_hex(6)}.txt"
+        if self.args.runtime:
+            package = Path(__file__).resolve().parents[1]
+            prompt = (f"Read {package}/skills/autopilot/SKILL.md. Run only feature {key} in this "
+                      f"worktree {path}, plan {task['path']}. Follow the single-feature worker rules. "
+                      "Do not switch branches, integrate, publish, or start more workers. "
+                      "Stop for any missing approval. End with exactly AIKIT_READY only after all "
+                      "local gates passed, otherwise explain what is blocked.")
+            if self.args.runtime == "codex":
+                command = ["codex", "--no-daemon", "exec", "-C", str(path), "-s", "workspace-write",
+                           "-o", str(output), prompt]
+            else:
+                command = ["claude", "--plugin-dir", str(package), "-p", prompt]
+        # Final output is separate from progress logs and belongs to this
+        # invocation only. A transcript can echo the success instruction.
+        with log.open("ab") as out:
+            if self.args.runtime == "claude":
+                with output.open("xb") as final:
+                    p = subprocess.Popen(command, cwd=path, env=env, stdin=subprocess.DEVNULL,
+                                         stdout=final, stderr=out, start_new_session=True)
+            else:
+                p = subprocess.Popen(command, cwd=path, env=env, stdin=subprocess.DEVNULL,
+                                     stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+        row.update(phase="running", pid=p.pid, log=str(log),
+                   final=str(output) if self.args.runtime else None)
+        try:
+            self.save()
+        except OSError:
+            os.killpg(p.pid, signal.SIGTERM)
+            finish_group(p)
+            raise
+        return p
+
+    def integration(self, key, row):
+        path = self.check(row)
+        require(not alive(row.get("pid")), "worker still active")
+        require(row["phase"] != "running", "inspect and pause stale worker first")
+        require(not git(path, "status", "--porcelain"), "retain and commit feature changes before integration")
+        require(all(k == key or r["phase"] != "integrating" for k, r in self.claims.items()),
+                "another integration is in progress")
+        base = git(self.root, "rev-parse", "--verify", row["target"] + "^{commit}")
+        feature = git(path, "rev-parse", "HEAD")
+        require(feature != row["base"], "no feature commits")
+        if row["phase"] == "integrating":
+            require(row["candidate_base"] == base and row["feature"] == feature,
+                    "target or feature moved, pause and prepare a fresh candidate")
+            return
+        candidate = self.directory / (key + "-integration-" + base[:10] + "-" + feature[:10])
+        require(not candidate.exists(), "existing candidate, inspect before retrying")
+        git(self.root, "worktree", "add", "--detach", str(candidate), base)
+        row.update(phase="integrating", candidate=str(candidate), candidate_base=base, feature=feature)
+        self.save()
+        git(candidate, "merge", "--no-commit", "--no-ff", feature)
+
+    def check_target(self, key, row):
+        require(row["phase"] == "integrating", "prepare integration first")
+        require(git(self.root, "rev-parse", "--verify", row["target"] + "^{commit}") == row["candidate_base"],
+                "target advanced, prepare a fresh candidate")
+        require(git(self.check(row), "rev-parse", "HEAD") == row["feature"], "feature advanced")
+        path = Path(row["candidate"])
+        require(not git(path, "ls-files", "-u"), "unresolved conflicts")
+        require(git(path, "rev-parse", "HEAD^1") == row["candidate_base"]
+                and git(path, "rev-parse", "HEAD^2") == row["feature"], "expected the combined commit")
+        require(not git(path, "status", "--porcelain"), "candidate has uncommitted changes")
+        head = git(path, "rev-parse", "HEAD")
+        # A committed feature overlay requires fresh acceptance in this
+        # integration checkout, even when the feature itself passed.
+        suffix = f"changes/{key}/approval.json"
+        files = git(path, "ls-tree", "-r", "--name-only", "-z", row["feature"]).split("\0")
+        for name in files:
+            if not name.endswith("/" + suffix):
+                continue
+            root = inside(path, name[:-len(suffix)].rstrip("/"))
+            require(not (root / "changes" / key).exists(), "unpromoted feature overlay")
+            archive = inside(root, "archive/" + key)
+            record = read(inside(archive, "approval.json"))
+            walk = read(inside(archive, "walk-result.json"))
+            require(walk["status"] == "Passed" and walk["approval"] == digest(record),
+                    "missing passing integration walk")
+            local = Path(git(path, "rev-parse", "--absolute-git-dir")) / "aikit-walks" / digest(str(root)) / key
+            result = read(local / "results" / (identifier(walk["id"]) + ".json"))
+            require(result["status"] == "Passed" and result["approval"] == digest(record)
+                    and result["captures"] == walk["captures"], "walk belongs to another checkout")
+        require(self.args.review_ledger, "supply the combined review with --review-ledger")
+        rounds = read(self.args.review_ledger)["rounds"]
+        require(rounds and rounds[-1]["decision"] == "clean" and rounds[-1].get("commit") == head,
+                "candidate needs a clean review of this exact commit")
+        return head
+
+    def confirm(self, row):
+        require(row["phase"] == "integrating", "prepare integration first")
+        path = Path(row["candidate"])
+        head = git(path, "rev-parse", "HEAD")
+        require(row.get("checked_commit") == head, "run check-target before integrating the candidate")
+        require(git(self.check(row), "rev-parse", "HEAD") == row["feature"], "feature advanced")
+        require(git(path, "rev-parse", "HEAD^1") == row["candidate_base"]
+                and git(path, "rev-parse", "HEAD^2") == row["feature"], "candidate parents changed")
+        require(not git(path, "status", "--porcelain"), "candidate has uncommitted changes")
+        git(self.root, "merge-base", "--is-ancestor", head, row["target"])
+        row.update(phase="integrated", integrated=head)
+
+    def command(self):
+        a = self.args
+        key = a.milestone
+        if a.action == "status":
+            return {"claims": self.claims, "unclaimed": {k: self.reason(k) or "eligible" for k in self.tasks
+                                                         if k not in self.claims}}
+        if a.action == "open":
+            return {"workspace": self.claim(key, "manual"),
+                    "caller_changes": git(self.root, "status", "--porcelain")}
+        require(key in self.claims, "unknown claim")
+        row = self.claims[key]
+        require(row["target"] == a.base, "target mismatch")
+        if a.action == "prepare":
+            require(row["phase"] != "integrated", "already integrated")
+            self.integration(key, row)
+        elif a.action == "check-target":
+            row["checked_commit"] = self.check_target(key, row)
+        elif a.action == "confirm":
+            self.confirm(row)
+        elif a.action == "cleanup":
+            require(self.integrated(key), "integration unconfirmed")
+            path = self.check(row)
+            require(git(path, "rev-parse", "HEAD") == row["feature"], "feature advanced")
+            require(not git(path, "status", "--porcelain", "--ignored"), "local files or evidence remain")
+            git(self.root, "worktree", "remove", str(path))
+        else:
+            require(row["phase"] != "integrated" and not alive(row.get("pid")), "active or integrated")
+            self.check(row)
+            if a.action == "handoff":
+                require(row["phase"] in ("paused", "reserved"), "pause before handoff")
+                require(a.owner, "choose --owner")
+                row.update(owner=a.owner, phase="reserved")
+            elif a.action == "pause":
+                row.update(phase="paused")
+            elif a.action == "resume":
+                require(row["phase"] == "paused", "pause and reconcile the worker first")
+                row.update(phase="reserved")
+        self.save()
+        return row
+
+
+def finish_group(proc):
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    proc.wait()
+
+
+def schedule(reg, a):
+    require(a.parallel > 0, "positive parallel limit required")
+    require(not a.attach, "attach manually")
+    if a.worker:
+        a.worker = str(Path(a.worker).resolve(strict=True))
+    running = {}
+
+    stopping = False
+
+    def stop(*_):
+        # Defer interruption until newly spawned workers have been recorded.
+        nonlocal stopping
+        stopping = True
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    try:
+        while True:
+            with lock(reg.home / "lock"):
+                reg.load()
+                for key, worker in list(running.items()):
+                    if worker.poll() is not None:
+                        finish_group(worker)
+                        row = reg.claims[key]
+                        ok = worker.returncode == 0
+                        if a.runtime:
+                            final = Path(row["final"])
+                            ok = (ok and final.is_file()
+                                  and final.read_bytes().rstrip().splitlines()[-1:] == [b"AIKIT_READY"])
+                        reg.claims[key].update(phase="ready" if ok else "paused",
+                                               exit_code=worker.returncode, pid=None)
+                        running.pop(key)
+                        reg.save()
+                free = a.parallel - sum(r["phase"] == "running" for r in reg.claims.values())
+                selected = []
+                for key in reg.tasks:
+                    if stopping:
+                        raise KeyboardInterrupt
+                    if free <= 0:
+                        break
+                    row = reg.claims.get(key)
+                    if row and (row["owner"] != "auto" or row["phase"] != "reserved"):
+                        continue
+                    if reg.reason(key) or any(conflicting(reg.tasks[key], reg.tasks[k]) for k in selected):
+                        continue
+                    selected.append(key)
+                    if a.worker or a.runtime:
+                        row = reg.claim(key, "auto")
+                        require(row["target"] == a.base, "target mismatch")
+                        running[key] = reg.start(key, row)
+                    free -= 1
+                if stopping:
+                    raise KeyboardInterrupt
+                if not running:
+                    print(json.dumps({"eligible": selected, "claims": reg.claims}, indent=2))
+                    return
+            time.sleep(.2)
+    finally:
+        for proc in running.values():
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        for proc in running.values():
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                pass
+            finish_group(proc)
+        if running:
+            with lock(reg.home / "lock"):
+                reg.load()
+                for key in running:
+                    reg.claims[key].update(phase="paused", pid=None)
+                reg.save()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["open", "status", "schedule", "pause", "resume",
+                                          "handoff", "prepare", "check-target", "confirm", "cleanup"])
+    parser.add_argument("milestone", nargs="?")
+    parser.add_argument("--plan", default="PLAN.md")
+    parser.add_argument("--milestones")
+    parser.add_argument("--base", default="main")
+    parser.add_argument("--prefix", default="aikit/")
+    parser.add_argument("--directory")
+    parser.add_argument("--attach")
+    parser.add_argument("--review-ledger", type=Path)
+    parser.add_argument("--owner", choices=["manual", "auto"])
+    parser.add_argument("--parallel", type=int, default=1)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--worker", help="trusted executable taking one ID")
+    mode.add_argument("--runtime", choices=["claude", "codex"], help="launch feature sessions, omit both modes for dry run")
+    a = parser.parse_args()
+    try:
+        require(not a.base.startswith("-"), "invalid target")
+        reg = Registry(a)
+        if a.action == "schedule":
+            schedule(reg, a)
+        else:
+            with lock(reg.home / "lock"):
+                reg.load()
+                print(json.dumps(reg.command(), indent=2))
+        return 0
+    except KeyboardInterrupt:
+        return 130
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
+        print(f"[worktree] {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

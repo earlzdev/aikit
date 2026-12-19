@@ -34,6 +34,32 @@ HOW:  §1 preconditions, §2 the loop, §3 what it decides alone, §4 what stops
 Read `aikit.yml` first. If it is not there, stop and run `/aikit:init` — do not
 improvise the values.
 
+## Select execution mode first
+
+For `--parallel N`, follow [worktrees](../../docs/worktrees.md). Read the
+approved plan and YAML in the caller's checkout. Stop for missing approval.
+Pass the configured plan, split directory, target and workspace flags to
+`bin/worktree schedule --parallel N`. Inspect the preview. Then repeat with
+`--runtime claude` or `--runtime codex` matching this session. Keep the controller
+alive, report paused workers, and process ready candidates serially using
+the integration procedure there. Reschedule after confirmed integrations.
+If no eligible work remains, report dependencies and owner actions. Return
+without entering the ordinary sequential loop. Respect branch restrictions.
+
+For `--feature M12` or AIKIT_MILESTONE, operate on that one ID only. Verify
+checkout, approved text, runtime binding, namespace and isolated resources
+as described in the worktree guide. Stay on the assigned branch. Skip branch
+creation and refuse unexpected unrelated edits. Resume only from verified
+evidence. Execute A through C2 and verify_all. Leave the proposed overlay
+unpromoted. Return ready for integration without marking the shared plan done,
+opening a PR, merging, taking another milestone or scheduling other workers.
+In a CLI worker end with AIKIT_READY alone on the last line only on success.
+
+With spec.journeys, follow [the journey procedure](../../docs/journeys.md).
+A changed journey requires acceptance. Stop for plan correction if it says no.
+Verify approval at every resume. In ordinary mode promote after final gates and
+verify_all, before changing the plan in D. No promotion during feature work.
+
 ## 1. Before the first line of work
 
 Check all of these, and stop on any that fails. They are cheap, and each one
