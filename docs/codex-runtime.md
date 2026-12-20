@@ -40,7 +40,7 @@ nested rules alongside any existing `CLAUDE.md` and configured zone rulebooks.
 
 For orchestrated runs, use the local `aikit_roles.run_role` MCP tool. It binds
 one workspace and ignored evidence directory at server startup, accepts only
-the six known roles, and always uses local mode. It exposes no arbitrary
+the seven known roles, and always uses local mode. It exposes no arbitrary
 command, executable, workspace change or unrestricted profile. An initial call
 starts a fresh session; its returned `run_id` resumes only a held implementer
 or hunter. Read its report and status, then apply the existing gates. The MCP
@@ -133,6 +133,10 @@ It rejects project/ancestor `.codex/config.toml` layers rather than risk loading
 extra tools or runtime overrides. MCP/skill hands needing user
 configuration are not supported by this CLI adapter yet: use command hands,
 or report a capability gap rather than silently substituting a tool.
+
+The adaptive classifier uses a fresh read-only session with shell tools off.
+Pass step on broker calls or --step on the CLI for profiling. Keep the step
+ID on resume. Follow [adaptive execution](adaptive.md) when enabled.
 
 ## Models
 

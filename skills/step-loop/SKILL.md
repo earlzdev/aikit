@@ -30,6 +30,16 @@ HOW:  the invoker states the task, the round cap, who does the building, and
       `aikit.yml`.
 -->
 
+## Adaptive steps
+
+When aikit.yml has adaptive.enabled true, first read [adaptive execution](../../docs/adaptive.md).
+Its step procedure overrides the role tiers, self-gate, reviewer verification
+and round ceiling below. Classify before the build and check actual scope
+after each build or fix. Always pass the run directory and environment to
+verdict review. Retain the same implementer on fixes and a fresh reviewer.
+Keep the original baseline and apply any escalation to all subsequent rounds.
+For an already edited tree with no saved adaptive baseline use full review.
+
 ## Inputs, stated by whoever invokes this skill
 
 - **Task** — the original request, verbatim. If nothing was stated, STOP and

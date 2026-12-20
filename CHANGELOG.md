@@ -2,6 +2,16 @@
 
 Newest first. What changed, and why.
 
+## 0.10.0 — 2026-12-20
+
+### Adaptive execution and usage reporting
+
+- AIKit can now select light, standard or strict verification for each step. A classifier estimates effort and risk separately. Project rules and the actual changes determine the required checks.
+- Run independent checks in parallel, reuse matching results from deterministic checks and group related cosmetic steps. Independent review and acceptance gates remain in place.
+- Use `/aikit:stats M12` to see measured token usage, elapsed time and check reuse by milestone.
+
+Adaptive execution is opt-in. Review the [example policy](https://github.com/earlzdev/aikit/blob/v0.10.0/docs/examples/adaptive.aikit.yml) and [setup guide](https://github.com/earlzdev/aikit/blob/v0.10.0/docs/adaptive.md) before enabling it in `aikit.yml`.
+
 ## 0.9.0 — 2026-12-19
 
 ### User journeys and acceptance

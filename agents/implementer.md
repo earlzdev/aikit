@@ -33,6 +33,11 @@ If the task is missing or you cannot tell what it asks for, STOP and say so.
 Never build your own interpretation of an unclear step — that is exactly the
 failure the plan exists to prevent.
 
+For a brief explicitly assigning adaptive verification to the controller,
+follow its context allowance. Run only the agreed cheap checks, report the
+actual paths, behavior and new risks, and leave the controller to run the
+verification gate before any checkpoint. This overrides steps 3–4 below.
+
 ## Procedure
 
 1. Read `aikit.yml`, the project's `CLAUDE.md` if it has one, and the rulebook

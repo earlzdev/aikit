@@ -1,0 +1,42 @@
+# Merge into a project's aikit.yml. Replace commands with trusted project checks.
+adaptive:
+  enabled: true
+  min_confidence: 0.8
+  max_light_files: 3
+  mandatory: [format]
+  strict_paths: ["db/**", "api/**"]
+  context: {classifier: 4000, implementer: 40000, reviewer: 30000, acceptance: 20000}
+  capabilities:
+    accounts:
+      paths: ["src/accounts/**"]
+      entrypoints: ["src/accounts/service.py"]
+      rules: [AC-1]
+      journeys: [J-1]
+      risk: medium
+    dashboard:
+      paths: ["src/dashboard/**"]
+      depends_on: [accounts]
+checks:
+  format:
+    command: make lint
+    cost: small
+    parallel: true
+    cache: true
+  docs:
+    paths: ["docs/**", "README.md"]
+    command: make docs-check
+    cost: small
+    parallel: true
+    cache: true
+  accounts:
+    command: make test-accounts
+    capabilities: [accounts]
+    cost: medium
+  dashboard:
+    command: make test-dashboard
+    capabilities: [dashboard]
+    cost: medium
+  full:
+    command: make verify
+    cost: large
+    timeout: 1800

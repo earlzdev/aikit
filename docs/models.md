@@ -17,6 +17,7 @@ HOW:  §1 the shipped role → tier table; §2 tier → model per runtime; §3 t
 
 | Role | Tier | Why this tier |
 |---|---|---|
+| `classifier` | **low** | A short, fresh assessment with no project exploration. |
 | `reviewer` | **top** | The gate. Nothing passes on the author's word; a gate that misses things costs a round and still lets the defect through. |
 | `spec-writer` | **top** | Draws what the owner approves instead of reading code. A wrong scenario is built faithfully. |
 | `security-hunter` | **top** | Finding a real, replayable exploit is the hardest reasoning aikit asks for. |
@@ -24,8 +25,8 @@ HOW:  §1 the shipped role → tier table; §2 tier → model per runtime; §3 t
 | `acceptance` | **middle** | Long and mostly mechanical: walk the product, capture evidence. The gate is mechanical too. |
 | `security-refuter` | **middle** | Replays a proof of concept and tries to disprove it. A tier different from the hunter's is the point: a second set of weights. |
 
-`low` is assigned to no role by default. It exists for the owner to move a role
-onto, e.g. the implementer on a project of small mechanical steps.
+With [adaptive execution](adaptive.md), use the resolved builder and reviewer
+tiers where the owner has no explicit override. The classifier defaults to low.
 
 The orchestrating session — `plan`, `autopilot`, `init` — is not spawned and has
 no tier: it runs on whatever model the owner started the session with. Start

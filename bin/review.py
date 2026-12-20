@@ -41,9 +41,17 @@ def review(args):
     with lock(args.ledger.with_suffix(".lock")):
         ledger = read(args.ledger) if args.ledger.exists() else {"cap": args.cap, "rounds": []}
         rounds = ledger["rounds"]
+        binding = getattr(args, "binding", None)
+        if not rounds and binding:
+            ledger["adaptive"] = binding
+        require(ledger.get("adaptive") == binding, "review step changed")
+        if binding and args.cap > ledger["cap"]:
+            ledger["cap"] = args.cap
         require(ledger["cap"] == args.cap, "review cap changed")
         if args.round == len(rounds) and rounds and digest(text) == rounds[-1]["hash"]:
             require(rounds[-1].get("commit") == args.expect_commit, "cannot reuse review for another commit")
+            if binding:
+                require(rounds[-1].get("record") == args.record, "cannot reuse review after verification changed")
             return rounds[-1]
         require(args.round == len(rounds) + 1 and (not rounds or rounds[-1]["decision"] == "fix"),
                 "out of sequence or review already stopped")
@@ -52,6 +60,8 @@ def review(args):
         if issues:
             decision = "disagreement" if previous.intersection(issues) else "cap" if args.round >= args.cap else "fix"
         entry = {"round": args.round, "decision": decision, "issues": issues, "hash": digest(text)}
+        if binding:
+            entry["record"] = args.record
         if args.expect_commit:
             entry["commit"] = args.expect_commit
         rounds.append(entry)

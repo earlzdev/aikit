@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Aggregate role and verification records without rereading prompts or command logs."""
+import argparse
+import json
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+from aikit_state import inside, read, require
+
+
+def elapsed(intervals):
+    total = end = 0
+    for start, finish in sorted(intervals):
+        total += max(0, finish - max(end, start))
+        end = max(finish, end)
+    return round(total, 3)
+
+
+def profile(base, milestone):
+    root = inside(base, milestone) if milestone else base
+    require(base.is_dir(), f"missing evidence: {base}")
+    roles = defaultdict(Counter)
+    sessions = {}
+    by_step = defaultdict(Counter)
+    intervals, verifies, expansions = [], [], []
+    verification = Counter()
+    steps = {}
+    paths = set(root.rglob("state.json"))
+    if milestone:
+        paths.update((base/"codex-roles").glob("*/state.json"))
+    for path in sorted(paths):
+        data = read(inside(base, path))
+        step = data.get("step") or ""
+        if root not in path.parents and step != milestone and not step.startswith(milestone + "."):
+            continue
+        if "predicted" in data and "plan" in data:
+            steps[str(path.parent.relative_to(root))] = dict(steps=data["steps"], profile=data["plan"]["profile"],
+                                                           checks=data["plan"]["checks"])
+            expansions.extend(data["expansions"])
+            continue
+        if "role" not in data or "started" not in data:
+            continue
+        role = data["role"]
+        row = roles[role]
+        row["calls"] += 1
+        if "finished" in data:
+            intervals.append((data["started"], data["finished"]))
+            row["seconds"] += data["finished"] - data["started"]
+            if step:
+                by_step[step]["seconds"] += round(data["finished"] - data["started"], 3)
+        else:
+            row["unfinished"] += 1
+        usage = data.get("usage")
+        events = path.with_name("events.jsonl")
+        if not usage and events.exists():
+            with inside(root, events).open() as stream:
+                for line in stream:
+                    if '"turn.completed"' not in line:
+                        continue
+                    try:
+                        event = json.loads(line)
+                    except ValueError:
+                        continue
+                    if event.get("type") == "turn.completed" and event.get("usage"):
+                        usage = event["usage"]
+        if not usage:
+            row["unmetered"] += 1
+            continue
+        # The CLI's completion event contains cumulative counters on resume.
+        key = (role, data.get("session_id") or str(path), step)
+        prior = sessions.get(key, {})
+        sessions[key] = {k: max(prior.get(k, 0), usage.get(k, 0)) for k in
+                         ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens")}
+    for (role, _, step), tokens in sessions.items():
+        if step:
+            by_step[step].update(tokens)
+        roles[role].update(tokens)
+        roles[role]["sessions"] += 1
+        roles[role]["uncached_input_tokens"] += tokens["input_tokens"] - tokens["cached_input_tokens"]
+    for path in root.glob("**/verify-*/checks.json"):
+        rec = read(inside(root, path))
+        verifies.append((rec["started"], rec["finished"]))
+        for check in rec["results"]:
+            verification["reused" if check["cached"] else "executed"] += 1
+            verification["failed"] += int(bool(check["exit"]))
+            verification["check_seconds"] += check["seconds"]
+            verification["reused_prior_seconds"] += check.get("saved_seconds", 0)
+    totals = Counter()
+    for row in roles.values():
+        row["seconds"] = round(row["seconds"], 3)
+        totals.update(row)
+    verification["active_seconds"] = elapsed(verifies)
+    require(roles or steps or verifies, "no matching usage or verification records")
+    return dict(by_step=by_step, roles=roles, totals=totals, verification=verification, steps=steps,
+                expansions=expansions, active_seconds=elapsed(intervals + verifies))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("milestone", nargs="?")
+    parser.add_argument("--root", type=Path, default=Path(".acceptance"))
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args()
+    root = args.root.resolve()
+    data = profile(root, args.milestone)
+    if args.json:
+        print(json.dumps(data, indent=2))
+        return
+    print("Role             Calls   Seconds       Input      Cached    Uncached    Output   Reasoning   Unmetered")
+    for role, row in [*data["roles"].items(), ("Total", data["totals"])]:
+        print(f"{role:<17} {row['calls']:4} {row['seconds']:9.1f} {row['input_tokens']:11,} "
+              f"{row['cached_input_tokens']:11,} {row['uncached_input_tokens']:11,} "
+              f"{row['output_tokens']:9,} {row['reasoning_output_tokens']:11,} {row['unmetered']:10}")
+    print("Active wall seconds (overlaps counted once):", data["active_seconds"])
+    print("Verification:", json.dumps(data["verification"]))
+    for step, info in data["steps"].items():
+        print(step, info["profile"], ", ".join(info["checks"]))
+    for step, row in sorted(data["by_step"].items(), key=lambda pair: -pair[1]["seconds"]):
+        print(f"{step}: {row['seconds']:.1f} role seconds, {row['input_tokens']:,} input, {row['output_tokens']:,} output")
+    if data["expansions"]:
+        print("Context expansions:", json.dumps(data["expansions"]))
+    if data["totals"]["unmetered"]:
+        print("Unmetered calls excluded from token totals.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, TypeError, OSError) as exc:
+        sys.exit(f"[stats] {exc}")

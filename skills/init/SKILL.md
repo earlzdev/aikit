@@ -26,6 +26,12 @@ Preserve existing paths and plans. In Codex the hook probe below tests only
 the hook command. Prove content enforcement using verify-freeze, including
 an attempted change in a disposable fixture. Never replace an active freeze.
 
+Offer [adaptive verification](../../docs/adaptive.md) as an opt-in. Confirm
+mandatory checks, sensitive paths, dependencies and stable environment inputs.
+Map full to verify_all, preserve existing zone minimums, and enable caching
+or parallel checks only with known isolation. Generate bin/adaptive map
+and validate the registry with the owner. Never guess a model ID.
+
 ## 1. Look before asking
 
 Read the repo and answer as much as you can yourself. Asking about something

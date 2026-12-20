@@ -60,6 +60,20 @@ A changed journey requires acceptance. Stop for plan correction if it says no.
 Verify approval at every resume. In ordinary mode promote after final gates and
 verify_all, before changing the plan in D. No promotion during feature work.
 
+## Opt-in verification policy
+
+With adaptive.enabled true read [adaptive execution](../../docs/adaptive.md).
+Use the classifier and the registered checks for each step. Only group adjacent
+independent cosmetic steps accepted by the batching rule. Preserve their IDs.
+For an approved, clean milestone whose work is entirely covered by the registry,
+replace the global baseline verify_all with the predicted mandatory and targeted
+checks on unchanged code via bin/adaptive baseline for the first step.
+Use full verification if scope is unclear or later steps require other checks. At close,
+including in a feature worker, use adaptive close for the ordered covered steps
+in place of repeating verify_all. A gap requires investigation and full verification.
+Explicit project mandates, strict integration checks, spec and acceptance gates
+always remain. Include bin/stats results and missing measurements in the summary.
+
 ## 1. Before the first line of work
 
 Check all of these, and stop on any that fails. They are cheap, and each one
@@ -73,7 +87,7 @@ has produced a wasted night somewhere:
    not stash it away.
 3. **You are on a work branch**, not `git.main`. Create
    `<git.branch_prefix><milestone>` if you are not.
-4. **The zone verify commands run.** Run `verify_all` once, now, on untouched
+4. **The zone verify commands run.** Run `verify_all` or the eligible adaptive baseline on untouched
    code — output to a file, read the tail or the failures, never the whole
    green suite. A suite that was already red makes every later review round
    meaningless — report it and stop.
@@ -164,7 +178,7 @@ writes `<tracker>/<milestone>/spec-review.md`: draft against final, and why
 each difference exists. With `spec.gates.final: owner` stop here for the
 owner; with `auto` (the default) go on and link the file in the report.
 
-**D. Close it out.** Run `verify_all` — again to a file, tail only. Mark the
+**D. Close it out.** Run `verify_all` or the eligible adaptive close gate. Read only the tail. Mark the
 milestone `✅` with today's date in the plan **in the same commit as the
 work** — in its heading and in the `plan.path` index when the plan keeps one
 file per milestone (the `plan` skill, §1). With acceptance screens to keep,

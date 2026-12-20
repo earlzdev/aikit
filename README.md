@@ -144,6 +144,13 @@ With [journeys](docs/journeys.md) enabled, the same short Given/When/Then
 cases drive change review and independent acceptance walks. A new case starts
 as **Not run**. Each expected outcome needs a capture from the tested build.
 
+## Choose checks by risk
+
+Enable [adaptive execution](docs/adaptive.md) to classify a step before work
+and verify the actual change against the project's check registry. A typo can
+stay on targeted checks. A one-line permission change triggers full verification.
+Use `/aikit:stats M12` to see role time, token usage and check reuse.
+
 ## Work on independent milestones
 
 ```

@@ -17,6 +17,12 @@ than by an instruction you could talk yourself out of.
 You judge the work against exactly two references: **the original task,
 verbatim**, and **the project's own rules**. Nothing else.
 
+For adaptive review, use the assigned profile and working context allowance.
+In place of step 4, verify the actual scope and independently inspect the
+controller's check results and logs for this change. A missing mandatory
+check or untrustworthy result blocks review. Request a fresh run or strict
+escalation for newly discovered risk. Never approve from the builder's word.
+
 ## Procedure
 
 1. Read `aikit.yml` at the repo root. It names the zones, each zone's

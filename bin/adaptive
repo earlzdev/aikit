@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+"""Bind a classifier forecast to a baseline, verify the actual change and gate review."""
+import argparse
+import hashlib
+import json
+import os
+import platform
+import re
+import signal
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from adaptive_policy import (SENSITIVE, advice, git, inventory, load_config,
+                             navigation, resolve)
+from aikit_state import digest, inside, lock, read, require, write
+
+
+def signatures(files):
+    # Store only hashes of sensitive lines, never source code or credentials.
+    result = {}
+    for name, fingerprint in files.items():
+        p = Path(name)
+        if fingerprint.startswith("link:") or p.stat().st_size > 2_000_000:
+            result[name] = "opaque"
+        else:
+            data = p.read_bytes()
+            if b"\0" in data:
+                result[name] = "opaque"
+            else:
+                result[name] = digest([line for line in data.decode(errors="replace").splitlines()
+                                       if SENSITIVE.search(line)])
+    return result
+
+
+def prose_words(name):
+    """Fingerprint words and separators separately for single-word typo checks."""
+    path = Path(name)
+    if (path.suffix.lower() not in (".md", ".rst", ".txt") or not path.is_file()
+            or path.is_symlink() or path.stat().st_size > 16384):
+        return None
+    parts = re.split(r"([^\W\d_]+)", path.read_text(errors="replace"))
+    return [digest(parts[::2]), [digest(word) for word in parts[1::2]]]
+
+
+def can_reuse(state, paths, signals):
+    if (signals or len(paths) != 1 or state.get("failed") or len(state["predicted"]) != 1
+            or state["plan"]["profile"] != "light" or state["predicted"][0]["complexity"] != "tiny"
+            or paths != state["predicted"][0]["paths"]):
+        return False
+    old, new = state.get("words"), prose_words(paths[0])
+    return bool(old and new and old[0] == new[0] and len(old[1]) == len(new[1])
+                and sum(a != b for a, b in zip(old[1], new[1])) == 1)
+
+
+def changes(state, files):
+    before = state["baseline"]
+    paths = sorted(p for p in before.keys() | files.keys() if before.get(p) != files.get(p))
+    now = signatures({k: files[k] for k in paths if k in files})
+    signals = []
+    for p in paths:
+        old, new = state["sensitive"].get(p, digest([])), now.get(p, digest([]))
+        if old != new or "opaque" in (old, new):
+            signals.append("sensitive content or opaque input")
+        if p in before and p in files and before[p].split(":")[0] != files[p].split(":")[0]:
+            signals.append("mode changed")
+    return paths, sorted(set(signals))
+
+
+def environment(label):
+    require(label, "supply --environment (toolchain / dependencies / stand revision)")
+    return digest([label, platform.platform(), sys.version, str(Path.cwd()),
+                   {k: v for k, v in os.environ.items() if k not in ("_", "SHLVL")} ])
+
+
+def execute(name, check, cache, out, identity, fresh):
+    key = digest([identity, name, check])
+    record = cache / (key + ".json")
+    log = out / (name + ".log")
+    start = time.time()
+    if not fresh and check.get("cache") and record.is_file():
+        prior = read(record)
+        old = Path(prior["log"])
+        if (prior.get("key") == key and prior["exit"] == 0 and old.is_file()
+                and hashlib.sha256(old.read_bytes()).hexdigest() == prior["log_digest"]):
+            return dict(prior, cached=True, saved_seconds=prior["seconds"], seconds=0,
+                        started=start, finished=time.time())
+    if check.get("cache"):
+        record.unlink(missing_ok=True)
+    with log.open("xb") as stream:
+        proc = subprocess.Popen(check["command"], shell=True, start_new_session=True,
+                                stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT)
+        try:
+            code = proc.wait(timeout=check.get("timeout", 600))
+        except subprocess.TimeoutExpired:
+            code = 124
+        finally:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait()
+    end = time.time()
+    return dict(name=name, key=key, log=str(log), exit=code, cached=False, started=start,
+                finished=end, seconds=round(end-start, 3),
+                log_digest=hashlib.sha256(log.read_bytes()).hexdigest())
+
+
+def verify(args, cfg, state, files, plan, run):
+    env = environment(args.environment)
+    identity = [digest(files), env, state["policy"]]
+    out = run / ("verify-" + str(time.time_ns()))
+    out.mkdir()
+    cache = run.parent / ".check-cache"
+    record = dict(plan=plan, tree=identity[0], environment=env, started=time.time(), results=[])
+    target = run / ("baseline.json" if args.action == "baseline" else "current.json")
+    record["phase"] = args.action
+    write(target, {"status": "running"})
+    pending = plan["checks"].copy()
+    passed = set()
+    with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        while pending:
+            ready = [n for n in pending if set(cfg["checks"][n].get("needs", [])) <= passed]
+            require(ready, "unsatisfied verification dependencies")
+            parallel = [n for n in ready if cfg["checks"][n].get("parallel")]
+            group = parallel[:args.jobs] or ready[:1]
+            futures = [pool.submit(execute, n, cfg["checks"][n], cache, out, identity,
+                                   args.fresh or state.get("failed", False)) for n in group]
+            results = [f.result() for f in futures]
+            record["results"].extend(results)
+            if any(r["exit"] for r in results):
+                break
+            passed.update(group)
+            pending = [n for n in pending if n not in passed]
+    stable = files == inventory()
+    ok = not pending and stable
+    record.update(status="passed" if ok else "failed", finished=time.time(), stable=stable)
+    write(out / "checks.json", record)
+    if ok:
+        for r in record["results"]:
+            if not r["cached"] and cfg["checks"][r["name"]].get("cache"):
+                write(cache / (r["key"] + ".json"), r)
+    elif args.action != "baseline":
+        state["failed"] = True
+        write(run / "state.json", state)
+    write(target, record)
+    print(json.dumps(record))
+    return 0 if ok else 1
+
+
+def validate_results(state, record):
+    require(record["phase"] == "verify" and record["stable"] and record["plan"] == state["plan"], "stale verification plan")
+    require(sorted(r["name"] for r in record["results"]) == sorted(state["plan"]["checks"]),
+            "missing checks")
+    for r in record["results"]:
+        require(not r["exit"] and hashlib.sha256(Path(r["log"]).read_bytes()).hexdigest() == r["log_digest"],
+                "stale or failed log: " + r["name"])
+
+
+def close(args, cfg):
+    """Require a continuous chain of independently reviewed step snapshots."""
+    env = environment(args.environment)
+    covered, last = [], None
+    for name in args.runs or []:
+        folder = inside(Path.cwd(), name)
+        state, checks = read(folder/"state.json"), read(folder/"current.json")
+        receipt = read(folder/"reviewed.json")
+        require(state["project"] == str(Path.cwd()) and state["policy"] == digest(cfg)
+                and checks["status"] == "passed" and checks["environment"] == env
+                and receipt["record"] == digest(checks) and receipt["review"]["decision"] == "clean",
+                "unverified or stale step " + name)
+        validate_results(state, checks)
+        require(last is None or digest(state["baseline"]) == last, "unreviewed changes between steps")
+        covered.extend(state["steps"])
+        last = checks["tree"]
+    require(covered and args.steps == covered and len(set(covered)) == len(covered),
+            "missing, repeated or out-of-order steps")
+    require(last == digest(inventory()), "changes since last review")
+    print(json.dumps({"verified": covered}))
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["map", "plan", "scope", "baseline", "verify", "gate", "expand", "close"])
+    parser.add_argument("--config", type=Path, default=Path("aikit.yml"))
+    parser.add_argument("--run", type=Path)
+    parser.add_argument("--advice", type=Path, action="append", default=[])
+    parser.add_argument("--steps", nargs="+")
+    parser.add_argument("--runs", nargs="+")
+    parser.add_argument("--reuse-forecast", action="store_true")
+    parser.add_argument("--cap", type=int, default=3)
+    parser.add_argument("--environment")
+    parser.add_argument("--jobs", type=int, default=1)
+    parser.add_argument("--fresh", action="store_true")
+    parser.add_argument("--escalate", help="reviewer or owner reason for strict verification")
+    parser.add_argument("--reason")
+    parser.add_argument("--role", choices=["classifier", "implementer", "reviewer", "acceptance"])
+    parser.add_argument("--tokens", type=int)
+    args = parser.parse_args()
+    require(Path(os.fsdecode(git("rev-parse", "--show-toplevel")).strip()).resolve() == Path.cwd(),
+            "run from the project root")
+    cfg = load_config(args.config)
+    if args.action == "map":
+        print(json.dumps(navigation(cfg), indent=2))
+        return 0
+    if args.action == "close":
+        return close(args, cfg)
+    require(args.run, "missing --run")
+    run = inside(Path.cwd(), args.run)
+    rel = str(run.relative_to(Path.cwd()))
+    require(subprocess.run(["git","check-ignore","-q","--",rel + "/"]).returncode == 0
+            and not git("ls-files", "--", rel), "run directory must be ignored and untracked")
+    with lock(run / "lock"):
+        path = run / "state.json"
+        if args.action == "plan":
+            require(not path.exists(), "run exists, use a unique step or resume with scope")
+            items = [advice(read(f), cfg) for f in args.advice]
+            steps = args.steps or [run.name]
+            require(items and len(items) == len(set(steps)) == len(steps), "one forecast per unique step")
+            predicted = {p for item in items for p in item["paths"]}
+            plan = resolve(cfg, items, predicted, cap=args.cap)
+            if len(items) > 1:
+                require(plan["profile"] == "light" and plan["builder"] == "low"
+                        and all(resolve(cfg, [i], i["paths"])["checks"] == plan["checks"]
+                                for i in items), "batch must be light with identical checks")
+            files = inventory()
+            state = dict(policy=digest(cfg), project=str(Path.cwd()), steps=steps, cap=args.cap,
+                         baseline=files, sensitive=signatures(files), predicted=items, plan=plan,
+                         started=time.time(), expansions=[])
+            if len(predicted) == 1 and predicted <= files.keys():
+                state["words"] = prose_words(next(iter(predicted)))
+            write(path, state)
+            print(json.dumps(plan))
+            return 0
+        state = read(path)
+        require(state["project"] == str(Path.cwd()) and state["policy"] == digest(cfg),
+                "project or policy changed, stop and review the baseline")
+        if args.action == "expand":
+            require(args.reason and args.role and args.tokens and args.tokens > 0,
+                    "supply role, reason and positive extra tokens")
+            state["expansions"].append(dict(role=args.role, reason=args.reason, tokens=args.tokens))
+            write(path, state)
+            return 0
+        files = inventory()
+        paths, signals = changes(state, files)
+        if args.action == "scope":
+            print(json.dumps(dict(steps=state["steps"], paths=paths, signals=signals,
+                                  previous=state["plan"], expansions=state["expansions"],
+                                  reuse_forecast=can_reuse(state, paths, signals))))
+            return 0
+        if args.action in ("baseline", "verify"):
+            require(1 <= args.jobs <= 16, "jobs must be 1..16")
+            baseline = run / "baseline.json"
+            if args.action == "baseline":
+                require(not paths and not (run / "current.json").exists(), "baseline requires untouched step")
+                return verify(args, cfg, state, files, state["plan"], run)
+            if baseline.exists():
+                prior = read(baseline)
+                require(prior["status"] == "passed" and prior["environment"] == environment(args.environment),
+                        "resolve baseline failure or environment change first")
+            require(paths, "no change from step baseline")
+            if args.reuse_forecast:
+                require(not args.advice and not args.escalate and can_reuse(state, paths, signals),
+                        "change requires reclassification")
+                item = state["predicted"][0]
+            else:
+                require(len(args.advice) == 1, "supply one post-change classifier response")
+                item = advice(read(args.advice[0]), cfg)
+            if state.get("failed"):
+                signals.append("previous check failed")
+            if args.escalate:
+                signals.append(args.escalate)
+            if set(item["paths"]) != set(paths):
+                signals.append("classifier missed actual scope")
+            plan = resolve(cfg, state["predicted"] + [item], paths,
+                           previous=state["plan"], signals=signals, cap=state["cap"])
+            for expansion in state["expansions"]:
+                plan["context"][expansion["role"]] += expansion["tokens"]
+            state["plan"] = plan
+            write(path, state)
+            return verify(args, cfg, state, files, plan, run)
+        record = read(run / "current.json")
+        require(record["status"] == "passed" and record["stable"] and record["plan"] == state["plan"]
+                and record["tree"] == digest(files) and record["environment"] == environment(args.environment),
+                "missing, unsuccessful or stale verification")
+        validate_results(state, record)
+        print(json.dumps(dict(verified=state["steps"], record=digest(record), **state["plan"])))
+        return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (ValueError, KeyError, TypeError, OSError, AttributeError, subprocess.SubprocessError) as exc:
+        print(f"[adaptive] {exc}", file=sys.stderr)
+        sys.exit(2)

@@ -1150,6 +1150,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     reviewer = sub.add_parser("review", help="gate one reviewer report and persist the round")
     reviewer.add_argument("report", type=pathlib.Path)
+    reviewer.add_argument("--adaptive", type=pathlib.Path, help="require a current adaptive check record")
+    reviewer.add_argument("--environment")
+    reviewer.add_argument("--config", type=pathlib.Path, default=pathlib.Path("aikit.yml"))
     reviewer.add_argument("--ledger", type=pathlib.Path, required=True)
     reviewer.add_argument("--cap", type=int, required=True)
     reviewer.add_argument("--round", type=int, required=True)
@@ -1209,7 +1212,23 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "review":
         from review import review
         try:
+            if args.adaptive:
+                if not args.environment:
+                    raise ValueError("adaptive review requires --environment")
+                gate = subprocess.run([sys.executable, str(pathlib.Path(__file__).with_name("adaptive")),
+                                       "gate", "--run", str(args.adaptive), "--config", str(args.config),
+                                       "--environment", args.environment], text=True, stdout=subprocess.PIPE)
+                if gate.returncode:
+                    return 2
+                plan = json.loads(gate.stdout)
+                if args.cap != plan["rounds"]:
+                    raise ValueError("use the resolved adaptive round cap")
+                args.binding = str(args.adaptive.resolve())
+                args.record = plan["record"]
             entry = review(args)
+            if args.adaptive:
+                from aikit_state import write
+                write(args.adaptive / "reviewed.json", {"record": args.record, "review": entry})
             print(json.dumps(entry))
             return {"clean": 0, "fix": 1}.get(entry["decision"], 2)
         except (ValueError, KeyError, TypeError, OSError) as exc:

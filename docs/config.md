@@ -175,6 +175,10 @@ Optional [behavior journeys](journeys.md) use `spec.journeys: spec`.
 [Worktree settings](worktrees.md) are optional. The skills pass configuration
 to helpers as flags. Existing sequential plans need no new settings.
 
+[Adaptive execution](adaptive.md) is optional. Start with the
+[registry example](examples/adaptive.aikit.yml). The owner controls check
+commands and minimum coverage. A classifier can only recommend registered IDs.
+
 ## Keys that carry weight
 
 **`plan.markers`** — the plan is written for a human, so aikit matches its
