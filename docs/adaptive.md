@@ -51,6 +51,12 @@ owner decisions, freeze verification or final spec checks on that account.
 
 ## Step procedure for both runtimes
 
+Use the [Python controller](controller.md) for delegated adaptive builds.
+The procedure below describes its underlying gates for debugging and
+standalone inspection. The controller runs each numbered step separately,
+serializes checks unless configured otherwise and waits for verification
+before reviewing. Its stop and budget rules take precedence.
+
 These instructions replace the ordinary per-role verification and model
 defaults when adaptive.enabled is true. Keep all other step-loop rules.
 Use the installed plugin's bin directory for the commands below.

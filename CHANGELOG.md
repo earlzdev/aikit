@@ -2,6 +2,17 @@
 
 Newest first. What changed, and why.
 
+## 0.11.0 — 2026-12-20
+
+### Python controller for adaptive builds
+
+- The Python controller reads numbered steps from the approved plan and runs classification, implementation, checks and independent review for each step in Claude Code or Codex.
+- Set limits on elapsed time, calls, builds and token usage. The controller checks tokens between calls and stops on a timeout, repeated failure or lack of progress.
+- Pause after a reviewed step and resume without repeating completed work. Inspect progress with `bin/autopilot status M12`.
+- Light documentation edits use shorter role instructions. Sensitive changes still require full verification.
+
+Projects with adaptive execution enabled use the controller for delegated local builds. Start on a clean work branch. Existing approval, spec and acceptance gates still apply. See the [controller guide](https://github.com/earlzdev/aikit/blob/v0.11.0/docs/controller.md).
+
 ## 0.10.0 — 2026-12-20
 
 ### Adaptive execution and usage reporting

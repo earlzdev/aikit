@@ -62,17 +62,19 @@ verify_all, before changing the plan in D. No promotion during feature work.
 
 ## Opt-in verification policy
 
-With adaptive.enabled true read [adaptive execution](../../docs/adaptive.md).
-Use the classifier and the registered checks for each step. Only group adjacent
-independent cosmetic steps accepted by the batching rule. Preserve their IDs.
-For an approved, clean milestone whose work is entirely covered by the registry,
-replace the global baseline verify_all with the predicted mandatory and targeted
-checks on unchanged code via bin/adaptive baseline for the first step.
-Use full verification if scope is unclear or later steps require other checks. At close,
-including in a feature worker, use adaptive close for the ordered covered steps
-in place of repeating verify_all. A gap requires investigation and full verification.
-Explicit project mandates, strict integration checks, spec and acceptance gates
-always remain. Include bin/stats results and missing measurements in the summary.
+With adaptive.enabled true, [the Python controller](../../docs/controller.md)
+owns phase B in each checkout, including feature workers. After A and A2
+invoke bin/autopilot run once for the milestone. Wait for its exit without
+model polling. Use the runtime of the current session. Never dispatch
+individual phase B roles, retry failures manually or switch to the generic
+loop to bypass a stop. Require reviewed status covering every approved
+step before B2. Copy the controller notes and unresolved Medium/Low findings
+to the tracker. Preserve owner stops with --pause-after. Explicit baseline,
+acceptance, integration, spec and final verification mandates still apply.
+Use controller evidence for the targeted baseline in §1 and recheck
+bin/adaptive close before D on the unchanged tree. Changes after handoff
+require separate review and full verification. Include bin/stats results
+and missing measurements in the summary.
 
 ## 1. Before the first line of work
 
@@ -87,7 +89,7 @@ has produced a wasted night somewhere:
    not stash it away.
 3. **You are on a work branch**, not `git.main`. Create
    `<git.branch_prefix><milestone>` if you are not.
-4. **The zone verify commands run.** Run `verify_all` or the eligible adaptive baseline on untouched
+4. **The zone verify commands run.** In adaptive mode the controller checks each baseline before editing. Otherwise run `verify_all` on untouched
    code — output to a file, read the tail or the failures, never the whole
    green suite. A suite that was already red makes every later review round
    meaningless — report it and stop.
@@ -123,7 +125,8 @@ approves them — that stop is the gate working, not a blocker. Resuming a run
 whose `<tracker>/<milestone>/spec-draft.md` already exists and was approved
 skips the drawing. Then §3: freeze the spec for the build.
 
-**B. Each step, through step-loop.** For every `###` step in order, invoke the
+**B. Each step, through step-loop.** In adaptive mode use the controller
+above and continue at B2. Otherwise for every `###` step in order, invoke the
 `step-loop` skill with:
 
 - the step as the task, verbatim;

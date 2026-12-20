@@ -38,7 +38,11 @@ nested rules alongside any existing `CLAUDE.md` and configured zone rulebooks.
 
 ## Roles, context and permissions
 
-For orchestrated runs, use the local `aikit_roles.run_role` MCP tool. It binds
+For adaptive implementation use [bin/autopilot](controller.md) directly in
+the approved project terminal. It owns the role lifecycle via codex-kit,
+including the role timeouts. Request scoped permission to run that command
+if nested sandboxing blocks Codex. Never expose a project command registry
+through the role broker. For other orchestrated runs, use the local `aikit_roles.run_role` MCP tool. It binds
 one workspace and ignored evidence directory at server startup, accepts only
 the seven known roles, and always uses local mode. It exposes no arbitrary
 command, executable, workspace change or unrestricted profile. An initial call

@@ -189,12 +189,18 @@ Read AGENTS.md and applicable nested rules when source access is part of your ro
 
 def command(role: str, project: Path, output: Path, model: str | None,
             git_mode: str, session: str | None, executable: str,
-            evidence: Path | None = None, effort: str | None = None) -> list[str]:
+            evidence: Path | None = None, effort: str | None = None, light_docs=False) -> list[str]:
     if model and re.match(r"^(opus|sonnet|haiku|fable)(?:$|[-:])", model, re.I):
         raise ValueError("Claude model aliases cannot be used in Codex; configure models.codex or runtime.codex.models")
     if effort is not None and not EFFORT.fullmatch(effort):
         raise ValueError("effort must be a single lowercase word, e.g. low, medium or high")
     profile = ":read-only" if role in READ_ONLY else ":workspace"
+    prompt = instructions(role, git_mode)
+    if light_docs:
+        if role not in ("implementer", "reviewer") or git_mode != "local":
+            raise ValueError("light docs requires a local builder or reviewer")
+        from controller_roles import light_instructions
+        prompt = light_instructions(role)
     args = [executable, "--no-daemon", "exec"]
     if session:
         args.append("resume")
@@ -204,7 +210,7 @@ def command(role: str, project: Path, output: Path, model: str | None,
              "-c", "features.plugins=false", "-c", "features.memories=false",
              "-c", "features.goals=false",
              "-c", "project_doc_max_bytes=0",
-             "-c", "developer_instructions=" + json.dumps(instructions(role, git_mode)),
+             "-c", "developer_instructions=" + json.dumps(prompt),
              "-o", str(output / "report.txt")]
     if role == "classifier":
         args += ["-c", "features.shell_tool=false", "-c", "features.unified_exec=false"]
@@ -305,7 +311,7 @@ def run(args: argparse.Namespace) -> int:
             raise ValueError("only a successfully completed session can be resumed")
         session = str(uuid.UUID(previous["session_id"]))
     argv = command(args.role, project, output, args.model, args.git_mode, session, args.codex, evidence,
-                   args.effort)
+                   args.effort, getattr(args, "light_docs", False))
     frozen = check_freeze(project)
     output.mkdir(parents=True, exist_ok=False)
     (output / "scratch").mkdir()
@@ -407,6 +413,7 @@ def main(argv: list[str] | None = None) -> int:
     role.add_argument("--resume", type=Path)
     role.add_argument("--evidence-root", type=Path, help="ignored evidence directory writable by a read-only role")
     role.add_argument("--model")
+    role.add_argument("--light-docs", action="store_true", help="compact role for controller-selected light prose")
     role.add_argument("--step", help="milestone or step ID for usage attribution")
     role.add_argument("--effort", help="reasoning effort for this role's tier (Codex model_reasoning_effort)")
     role.add_argument("--git-mode", choices=("local", "checkpoint"), default="local")

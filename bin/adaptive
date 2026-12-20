@@ -18,6 +18,14 @@ from adaptive_policy import (SENSITIVE, advice, git, inventory, load_config,
 from aikit_state import digest, inside, lock, read, require, write
 
 
+cancelled = False
+
+
+def cancel_checks(*_):
+    global cancelled
+    cancelled = True
+
+
 def signatures(files):
     # Store only hashes of sensitive lines, never source code or credentials.
     result = {}
@@ -75,7 +83,7 @@ def environment(label):
                    {k: v for k, v in os.environ.items() if k not in ("_", "SHLVL")} ])
 
 
-def execute(name, check, cache, out, identity, fresh):
+def execute(name, check, cache, out, identity, fresh, deadline):
     key = digest([identity, name, check])
     record = cache / (key + ".json")
     log = out / (name + ".log")
@@ -89,13 +97,27 @@ def execute(name, check, cache, out, identity, fresh):
                         started=start, finished=time.time())
     if check.get("cache"):
         record.unlink(missing_ok=True)
+    timeout = check.get("timeout", 600)
+    if deadline is not None:
+        timeout = min(timeout, deadline - time.time())
+        require(timeout > 0, "controller deadline reached")
     with log.open("xb") as stream:
         proc = subprocess.Popen(check["command"], shell=True, start_new_session=True,
                                 stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT)
         try:
-            code = proc.wait(timeout=check.get("timeout", 600))
-        except subprocess.TimeoutExpired:
-            code = 124
+            end_by = time.monotonic() + timeout
+            while not cancelled:
+                remaining = end_by - time.monotonic()
+                if remaining <= 0:
+                    code = 124
+                    break
+                try:
+                    code = proc.wait(timeout=min(remaining, 0.25))
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+            else:
+                code = 130
         finally:
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
@@ -109,6 +131,8 @@ def execute(name, check, cache, out, identity, fresh):
 
 
 def verify(args, cfg, state, files, plan, run):
+    signal.signal(signal.SIGTERM, cancel_checks)
+    signal.signal(signal.SIGINT, cancel_checks)
     env = environment(args.environment)
     identity = [digest(files), env, state["policy"]]
     out = run / ("verify-" + str(time.time_ns()))
@@ -121,13 +145,13 @@ def verify(args, cfg, state, files, plan, run):
     pending = plan["checks"].copy()
     passed = set()
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        while pending:
+        while pending and not cancelled:
             ready = [n for n in pending if set(cfg["checks"][n].get("needs", [])) <= passed]
             require(ready, "unsatisfied verification dependencies")
             parallel = [n for n in ready if cfg["checks"][n].get("parallel")]
             group = parallel[:args.jobs] or ready[:1]
             futures = [pool.submit(execute, n, cfg["checks"][n], cache, out, identity,
-                                   args.fresh or state.get("failed", False)) for n in group]
+                                   args.fresh or state.get("failed", False), args.deadline) for n in group]
             results = [f.result() for f in futures]
             record["results"].extend(results)
             if any(r["exit"] for r in results):
@@ -135,7 +159,7 @@ def verify(args, cfg, state, files, plan, run):
             passed.update(group)
             pending = [n for n in pending if n not in passed]
     stable = files == inventory()
-    ok = not pending and stable
+    ok = not pending and stable and not cancelled
     record.update(status="passed" if ok else "failed", finished=time.time(), stable=stable)
     write(out / "checks.json", record)
     if ok:
@@ -194,6 +218,7 @@ def main():
     parser.add_argument("--cap", type=int, default=3)
     parser.add_argument("--environment")
     parser.add_argument("--jobs", type=int, default=1)
+    parser.add_argument("--deadline", type=float, help="absolute Unix time limit for check processes")
     parser.add_argument("--fresh", action="store_true")
     parser.add_argument("--escalate", help="reviewer or owner reason for strict verification")
     parser.add_argument("--reason")

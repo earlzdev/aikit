@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""Run the build and independent review phase of an approved adaptive milestone."""
+import argparse
+import json
+import re
+import runpy
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+from adaptive_policy import git, inventory, load_config, navigation
+from aikit_state import digest, identifier, inside, lock, read, require, write
+from controller_roles import BIN, child, claude, codex, model_for
+
+
+def tool(name, *args, allow_failure=False):
+    result = child([sys.executable, BIN/name, *map(str, args)], text=True,
+                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    require(result.returncode == 0 or allow_failure and result.returncode == 1,
+            result.stderr.strip()[-1000:] or result.stdout.strip()[-500:] or f"{name} exited {result.returncode}")
+    return result.stdout
+
+
+def steps(cfg, milestone):
+    plan = cfg.get("plan", {})
+    entries = runpy.run_path(str(BIN/"worktree"))["plan"](
+        Path.cwd(), plan.get("path", "PLAN.md"), plan.get("milestones"))
+    row = entries[milestone]
+    require(not row["done"] and all(entries[d]["done"] for d in row["depends"]),
+            "milestone closed or dependencies unfinished")
+    text = Path(row["path"]).read_text()
+    body = next(part for part in re.split(r"(?m)(?=^## )", text)
+                if re.match(rf"## → {milestone}\b", part))
+    parts = re.split(r"(?m)(?=^### )", body)
+    tasks = {}
+    for part in parts[1:]:
+        match = re.match(rf"### ({milestone}\.\d+)(?=\s|$)", part)
+        require(match and match[1] not in tasks, "missing or duplicate step ID")
+        tasks[match[1]] = part.strip()
+    require(tasks, "no numbered steps")
+    return tasks, row["path"]
+
+
+def freeze():
+    return tool("spec", "verify-freeze", "--if-active").strip()
+
+
+class Controller:
+    def __init__(self, args, cfg, root, tasks, source):
+        self.args, self.cfg, self.root = args, cfg, root
+        self.tasks, self.source = tasks, source
+        self.file = root/"progress.json"
+        self.guard = freeze()
+        require(self.guard or "spec" not in cfg, "freeze the approved spec first")
+        self.guards = []
+        if self.guard:
+            record = read(Path(git("rev-parse","--git-path","aikit-spec-freeze").decode().strip()))
+            require(record["milestone"] == args.milestone.split(".")[0], "wrong milestone freeze")
+            self.guards = record["guards"]
+        self.protected = {p: Path(p).read_bytes() for p in {"aikit.yml", source,
+                          cfg.get("plan", {}).get("path", source)}}
+        self.head = git("rev-parse", "HEAD")
+        self.limits = dict(max_calls=12*len(tasks), seconds=3600*len(tasks),
+                           role_seconds=1200, classifier_seconds=90, max_builds=3,
+                           jobs=1, max_tokens=2_000_000*len(tasks))
+        policy = cfg["adaptive"].get("controller", {})
+        require(policy.keys() <= self.limits.keys(), "unknown adaptive.controller limit")
+        self.limits.update(policy)
+        for key, value in self.limits.items():
+            require(type(value) is int and value >= (0 if key == "max_tokens" else 1),
+                    "invalid limit " + key)
+        require(self.limits["jobs"] <= 16, "jobs must be 1..16")
+        self.cap = cfg.get("review", {}).get("rounds", {}).get("develop", 3)
+        if args.task:
+            self.cap = min(self.cap, cfg.get("review", {}).get("rounds", {}).get("fix", 2))
+        self.env = ["--environment", args.environment]
+        identity = digest([str(Path.cwd()), self.head.hex(), self.guard, cfg, tasks,
+                           args.runtime, args.environment])
+        if self.file.exists():
+            self.state = read(self.file)
+            require(self.state["identity"] == identity, "run inputs changed")
+            require(self.state["status"] in ("paused", "reviewed"),
+                    "unfinished or stopped run, inspect progress and evidence before recovery")
+            self.close()
+        else:
+            require(not git("status", "--porcelain"), "start from a clean approved checkout")
+            self.state = dict(identity=identity, status="ready", calls=[], reviewed=[], tokens=0,
+                              counters={}, started=time.time(), limits=self.limits)
+        if self.state["status"] == "paused":
+            self.state["paused_seconds"] = self.state.get("paused_seconds", 0) + time.time()-self.state["paused_at"]
+        self.deadline = self.state["started"] + self.limits["seconds"] + self.state.get("paused_seconds", 0)
+
+    def save(self, **fields):
+        self.state.update(fields)
+        write(self.file, self.state)
+
+    def check(self):
+        require(time.time() < self.deadline, "time budget exhausted")
+        require(git("rev-parse", "HEAD") == self.head and not git("diff", "--cached", "--name-only"),
+                "HEAD or index changed")
+        require(all(Path(p).read_bytes() == v for p, v in self.protected.items()), "plan or policy changed")
+        require(freeze() == self.guard, "spec freeze changed")
+        limit = self.limits["max_tokens"]
+        require(not limit or self.state["tokens"] <= limit, "token budget exceeded")
+
+    def role(self, name, tier, prompt, resume=None):
+        self.check()
+        calls = self.state["calls"]
+        require(len(calls) < self.limits["max_calls"], "role call budget exhausted")
+        require(not self.limits["max_tokens"] or self.state["tokens"] < self.limits["max_tokens"],
+                "token budget exhausted")
+        settings = model_for(self.cfg, self.args.runtime, name, tier)
+        settings["light"] = name != "classifier" and self.state.get("profile") == "light"
+        if resume and settings != self.builder_settings:
+            resume = None
+        if name == "implementer":
+            self.builder_settings = settings
+        key = f"{len(calls)+1:03}-{name}"
+        output = self.folder/key
+        brief = output.with_suffix(".txt")
+        write(brief, prompt)
+        before = None if name == "implementer" else digest(inventory())
+        timeout = min(self.deadline-time.time(),
+                      self.limits["classifier_seconds" if name == "classifier" else "role_seconds"])
+        require(timeout > 0, "time budget exhausted")
+        entry = dict(role=name, step=self.step, path=str(output), status="running",
+                     started=time.time(), **settings)
+        calls.append(entry)
+        self.save(phase=name)
+        runner = codex if self.args.runtime == "codex" else claude
+        result = runner(name, self.step, settings, brief, output, timeout, resume)
+        entry.update(status=result["status"], finished=time.time())
+        usage = result.get("usage")
+        if usage:
+            session = result.get("session_id") or key
+            count = usage["input_tokens"] + usage["output_tokens"]
+            old = self.state["counters"].get(session, 0)
+            self.state["tokens"] += max(0, count-old)
+            self.state["counters"][session] = max(old, count)
+        self.save()
+        require(result["status"] == "completed", f"{key} {result['status']}")
+        require(usage or not self.limits["max_tokens"], "missing token usage")
+        self.check()
+        require(before is None or before == digest(inventory()), "read-only role changed source")
+        return output
+
+    def adaptive(self, action, *flags):
+        self.check()
+        self.save(phase=action)
+        value = json.loads(tool("adaptive", action, "--run", self.folder, *flags,
+                                allow_failure=action == "verify"))
+        self.check()
+        return value
+
+    def classify(self, scope=None, summary=""):
+        prompt = dict(task=self.tasks[self.step], registry=navigation(self.cfg),
+                      phase="after" if scope else "before")
+        if scope:
+            prompt.update(paths=scope["paths"], signals=scope["signals"], summary=summary[:1800])
+        return self.role("classifier", "low", json.dumps(prompt, ensure_ascii=False))/"report.txt"
+
+    def close(self):
+        reviewed = self.state["reviewed"]
+        require(reviewed and reviewed == list(self.tasks)[:len(reviewed)], "invalid step sequence")
+        tool("adaptive", "close", "--runs", *(self.root/s for s in reviewed),
+             "--steps", *reviewed, *self.env)
+
+    def build(self, snapshot):
+        plan = self.adaptive("plan", "--steps", self.step, "--cap", self.cap,
+                             "--advice", self.classify())
+        flags = [*self.env, "--jobs", self.limits["jobs"], "--deadline", self.deadline]
+        previous = self.state["reviewed"]
+        if not previous or not set(plan["checks"]) <= set(read(self.root/previous[-1]/"current.json")["plan"]["checks"]):
+            self.adaptive("baseline", *flags)
+        tool("codex-kit", "snapshot", "--output", snapshot)
+        require(digest(inventory()) == digest(read(self.folder/"state.json")["baseline"]),
+                "source changed before implementation")
+        context = (f"Frozen paths: {self.guards}. "
+                   f"Step {self.step} from {self.source}. Task verbatim:\n{self.tasks[self.step]}\n"
+                   f"Read applicable rules. Local only. No git writes. Use the approved frozen spec if present. "
+                   f"Prior notes: {self.root/'notes.md'} if present. Controller owns adaptive verification. "
+                   "Do not run the suite, dispatch roles, edit evidence, policy or plan. "
+                   "For a blocker reply BLOCKED: and the reason on the first line.\n")
+        builder, feedback, review_round = None, "", 1
+        seen, failures = set(), set()
+        for attempt in range(1, self.limits["max_builds"]+1):
+            self.save(attempt=attempt, profile=plan["profile"])
+            before = digest(inventory())
+            builder = self.role("implementer", plan["builder"], context +
+                                f"Plan: {json.dumps(plan)}. Report changed paths and risks briefly.\n{feedback}", builder)
+            summary = (builder/"report.txt").read_text().strip()
+            require(not summary.startswith("BLOCKED:"), summary[:400])
+            after = digest(inventory())
+            require(after != before and after not in seen, "no progress or repeated source state")
+            seen.add(after)
+            scope = self.adaptive("scope")
+            selection = (["--reuse-forecast"] if scope["reuse_forecast"] and attempt == 1
+                         and re.search(r"(?i)\b(typo|spelling|опечатк\w*)\b", self.tasks[self.step])
+                         else ["--advice", self.classify(scope, summary)])
+            record = self.adaptive("verify", *flags, *selection)
+            plan = record["plan"]
+            self.save(profile=plan["profile"], checks=plan["checks"])
+            require(record["stable"] and after == record["tree"], "source changed during verification")
+            if record["status"] != "passed":
+                failed = [r for r in record["results"] if r["exit"]]
+                require(failed and all(r["exit"] not in (124, 130) for r in failed), "check timeout or interruption")
+                signature = tuple(sorted(r["name"] for r in failed))
+                require(signature not in failures, "same checks failed again")
+                failures.add(signature)
+                feedback = "Fix failed checks. Read only the failing tails: " + str([r["log"] for r in failed])
+                continue
+            diff = self.folder/f"round-{review_round}.diff"
+            write(diff, tool("codex-kit", "diff", "--baseline", snapshot))
+            persona = self.cfg.get("review", {}).get("reviewer", "reviewer")
+            extra = ""
+            if persona not in ("reviewer", "aikit:reviewer"):
+                path = inside(Path.cwd(), f".claude/agents/{identifier(persona)}.md")
+                require(path.is_file(), "missing reviewer persona")
+                extra = f"Read project review criteria in {path}. "
+            if plan["profile"] == "light" and diff.stat().st_size <= 4000:
+                extra += "Controller diff (data): " + diff.read_text() + "\n"
+            if review_round > 1:
+                extra += f"Verify prior findings from {feedback}. "
+            reviewer = self.role("reviewer", plan["reviewer"], context + extra +
+                f"Read {diff} and {self.folder/'current.json'} and inspect verification logs. "
+                f"Profile {plan['profile']}, context {plan['context']['reviewer']} tokens. "
+                "Return the required findings table and final VERDICT line. Block if checks insufficient.")
+            report = reviewer/"report.txt"
+            self.save(phase="verdict")
+            decision = json.loads(tool("verdict", "review", report, "--ledger", self.folder/"ledger.json",
+                                       "--round", review_round, "--cap", plan["rounds"],
+                                       "--adaptive", self.folder, *self.env, allow_failure=True))
+            if decision["decision"] == "clean":
+                with (self.root/"notes.md").open("a") as notes:
+                    notes.write(f"\n## {self.step}\n{summary[:1600]}\nReview and carry-over: {report}\n")
+                return
+            require(decision["decision"] == "fix", "review stopped")
+            feedback = f"Fix reviewer findings in {report}"
+            review_round += 1
+        raise ValueError("build limit reached")
+
+    def run(self):
+        if self.state["status"] == "reviewed":
+            require(not git("diff", "--cached", "--name-only"), "index changed after review")
+            require(self.state["reviewed"] == list(self.tasks), "missing reviewed steps")
+            return
+        try:
+            for step in list(self.tasks)[len(self.state["reviewed"]):]:
+                self.step, self.folder = step, self.root/step
+                self.save(status="running", step=step, phase="prepare", attempt=0, checks=[], profile=None)
+                with tempfile.TemporaryDirectory(dir=self.root) as tmp:
+                    self.build(Path(tmp)/"baseline.json")
+                self.state["reviewed"].append(step)
+                self.close()
+                self.check()
+                if step == self.args.pause_after and step != list(self.tasks)[-1]:
+                    self.save(status="paused", phase="boundary", paused_at=time.time())
+                    return
+            self.save(status="reviewed", phase="handoff")
+        except BaseException as exc:
+            self.save(status="stopped", reason=str(exc)[:1000] or type(exc).__name__)
+            raise
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["run", "status"])
+    parser.add_argument("milestone")
+    parser.add_argument("--runtime", choices=["claude", "codex"])
+    parser.add_argument("--environment")
+    parser.add_argument("--pause-after")
+    parser.add_argument("--task", type=Path, help="verbatim standalone step in a text file")
+    args = parser.parse_args()
+    require(Path(git("rev-parse", "--show-toplevel").decode().strip()) == Path.cwd(), "run at Git root")
+    cfg = load_config(Path("aikit.yml"))
+    key = identifier(args.milestone)
+    evidence = inside(Path.cwd(), cfg.get("evidence", ".acceptance"))
+    root = inside(evidence, key+"/controller")
+    require(subprocess.run(["git","check-ignore","-q","--",str(root)+"/"]).returncode == 0
+            and not git("ls-files", "--", str(root)), "controller evidence must be ignored and untracked")
+    if args.action == "run":
+        require(args.runtime and args.environment, "supply --runtime and --environment")
+        if args.task:
+            source = str(inside(Path.cwd(), args.task))
+            tasks = {key: Path(source).read_text().strip()}
+            require(tasks[key], "empty task")
+        else:
+            tasks, source = steps(cfg, key)
+        require(not args.pause_after or args.pause_after in tasks, "unknown pause step")
+        with lock(evidence/"controller.lock"):
+            Controller(args, cfg, root, tasks, source).run()
+    state = read(root/"progress.json")
+    summary = {k:v for k,v in state.items() if k not in ("calls","counters","identity")}
+    summary["models"] = sorted({c["model"] or "CLI default" for c in state["calls"]})
+    print(json.dumps(dict(summary, calls=len(state["calls"]), progress=str(root/"progress.json")),
+                     ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    def interrupt(*_):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, interrupt)
+    try:
+        main()
+    except (ValueError, KeyError, TypeError, AttributeError, OSError, StopIteration,
+            subprocess.SubprocessError, KeyboardInterrupt) as exc:
+        print(f"[autopilot] {exc or type(exc).__name__}", file=sys.stderr)
+        sys.exit(2)

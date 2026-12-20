@@ -149,6 +149,8 @@ as **Not run**. Each expected outcome needs a capture from the tested build.
 Enable [adaptive execution](docs/adaptive.md) to classify a step before work
 and verify the actual change against the project's check registry. A typo can
 stay on targeted checks. A one-line permission change triggers full verification.
+The [Python controller](docs/controller.md) reads numbered steps directly
+from the approved plan, dispatches roles, limits retries and gates handoff.
 Use `/aikit:stats M12` to see role time, token usage and check reuse.
 
 ## Work on independent milestones
