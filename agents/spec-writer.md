@@ -57,7 +57,10 @@ Your brief: the milestone's full text, the spec paths, and `$AIKIT`.
 3. When `spec.contract.source` is `contract-first`, add the new endpoints to
    the contract file. When it is `generated`, leave the contract alone: the
    endpoints live in the scenario until the code produces them.
-4. A decision the milestone makes that someone will later ask "why?" about —
+4. The milestone's **Architecture** line is the decision; you record it, you do
+   not make another. Show it in `system.c4`. If it cannot be drawn as written,
+   or a choice is missing from it, report an open question.
+   A decision the milestone makes that someone will later ask "why?" about —
    a choice between real alternatives — gets a short ADR in `spec.decisions`
    (`NNNN-<slug>.md`: context, decision, consequence). Not every milestone has
    one.

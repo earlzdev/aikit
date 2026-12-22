@@ -156,7 +156,9 @@ changes, say so before proceeding.
 
 **Delegated** — spawn the `implementer` agent. Its brief is:
 
-1. the task, verbatim — never a paraphrase;
+1. the task, verbatim — never a paraphrase — and, inside a milestone, its
+   "done when" block and **Architecture** line, verbatim: the rules live there,
+   not in the step;
 2. the milestone or surrounding context it belongs to, so it knows what the
    step is *for* without being told how to write it;
 3. the zone(s) the step touches, with each zone's `rulebook` path and `verify`
@@ -177,6 +179,12 @@ changes, say so before proceeding.
 
 Keep its agent id. You will need it every round, and Phase 4 needs it once
 more, to close the step.
+
+**If it returns `BLOCKED:`**, the spec does not settle what a person
+should get, or an architecture choice. Do
+not answer for the owner and do not let a reviewer decide. Stop the step and
+pass the question up with its options. Once the owner has answered and the answer
+is in the spec, send it to the same implementer.
 
 It returns a short summary and the list of files it changed. **That summary,
 and nothing larger, is what enters your context** — do not ask it for the diff,
@@ -207,7 +215,9 @@ Announce it: "Review round N of max `<cap>`." Spawn a FRESH reviewer, and add
 its agent id to the step's list beside the implementer's — Phase 4 closes every
 id on it. Its prompt MUST contain:
 
-1. The original task, verbatim — never a paraphrase.
+1. The original task, verbatim — never a paraphrase — with the milestone's
+   "done when" block and Architecture line when there is one, and the cases the implementer named in
+   its report as settled by existing rules.
 2. The diff range: `git diff <baseline>..HEAD`. The reviewer reads files
    itself; do not paste file contents into the prompt.
 3. The instruction to **run the project's verification itself** — the changed

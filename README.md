@@ -4,7 +4,8 @@ A delivery pipeline for [Claude Code](https://claude.com/claude-code), with a
 local Codex CLI adapter, that can
 run without someone watching it.
 
-Plan the work into numbered milestones. Take each step through a reviewer that
+Keep a long-term plan of milestones. Write a spec for the next one, and have it
+reviewed **before any code exists**. Take each step through a reviewer that
 **cannot edit code**. Take each finished milestone through an acceptance agent
 that **never sees the diff**. Nothing passes on the author's own word.
 
@@ -28,11 +29,12 @@ the owner's own eyes while the suite is green. Adding more tests does not fix
 it. What is missing is a **layer of judgement**: someone who uses the thing and
 says whether a person could.
 
-aikit adds two such layers, and both work the same way — by taking something
+aikit adds three such layers, and they work the same way — by taking something
 away rather than by asking nicely:
 
 | | how it is independent |
 |---|---|
+| `spec-reviewer` | did not write the spec and cannot edit it — it reads it beside the code, looking for what it leaves out |
 | `reviewer` | has no `Write` or `Edit` tool at all — it *cannot* patch what it reviews |
 | `acceptance` | its brief contains no file names — looking for the code destroys the only check it exists for |
 | the gate (`bin/verdict`) | a program, not a paragraph: an incomplete report exits non-zero exactly like a breakage |
@@ -125,7 +127,7 @@ an existing distribution. No generated workflow needs manual maintenance.
 ### Claude Code
 
 ```
-/aikit:plan  <what to build>     # milestones, each with its own "done when"
+/aikit:plan  <what to build>     # the plan, and a reviewed spec of the next milestone
 /aikit:autopilot                 # run the pipeline until done or genuinely blocked
 ```
 
@@ -136,6 +138,50 @@ or a single piece on its own — each skill is invocable by name:
 /aikit:acceptance-loop <n>       # walk a finished milestone by hand
 /aikit:spec check                # are the diagrams still true to the code?
 ```
+
+or a review alone, in any repository, with or without `aikit.yml`. It commits
+nothing and leaves no aikit files behind:
+
+```
+/aikit:review spec [file]        # holes in a spec or plan, before the build
+/aikit:review code [base]        # a finished change against its task, checks included
+```
+
+## A plan, and a spec for each milestone
+
+```
+spec/
+├── PLAN.md                 the plan: one line per milestone, in order
+├── milestones/
+│   ├── M3.md               the spec of the milestone that is next
+│   └── done/               closed ones, never rewritten
+└── tracker/                what the agents record as they work
+```
+
+A milestone gets its spec when its turn comes, not when it enters the plan. The
+spec is what you approve, in this order:
+
+- **Done when** — the behaviour: what a person gets, the rules, the refusals;
+- **acceptance** — yes or no, and how a person will use it;
+- **Architecture** — "no change", or what changes in modules, stored data or
+  public API, and why;
+- the steps.
+
+How it goes:
+
+1. `/aikit:plan` writes the plan and the next spec.
+2. A `spec-reviewer` reads the spec beside the code it will change: missing
+   cases, contradictions, loopholes, an architecture line that is not true.
+   What only you can decide comes back as a question.
+3. You answer and approve.
+4. `/aikit:autopilot` builds it step by step. A builder that meets something the
+   spec does not settle stops and asks. A reviewer checks every step.
+5. Acceptance walks the result, when the spec says so, and the milestone closes.
+6. The next milestone with an approved spec starts. Without one, autopilot
+   writes it, has it reviewed, and waits for you.
+
+Format: [`docs/plan-format.md`](docs/plan-format.md). The review:
+[`docs/spec-review.md`](docs/spec-review.md).
 
 ## Understand a feature and try it
 
@@ -150,7 +196,7 @@ Enable [adaptive execution](docs/adaptive.md) to classify a step before work
 and verify the actual change against the project's check registry. A typo can
 stay on targeted checks. A one-line permission change triggers full verification.
 The [Python controller](docs/controller.md) reads numbered steps directly
-from the approved plan, dispatches roles, limits retries and gates handoff.
+from the approved spec, dispatches roles, limits retries and gates handoff.
 Use `/aikit:stats M12` to see role time, token usage and check reuse.
 
 ## Work on independent milestones
@@ -166,7 +212,8 @@ in a separate checkout before merging. Existing autopilot stays sequential.
 
 ## Read diagrams, not code
 
-Optional, chosen at `/aikit:init`. Each milestone's scenarios are drawn as
+Optional, chosen at `/aikit:init`; the `spec` block in `aikit.yml` turns it on.
+Each milestone's scenarios are drawn as
 [LikeC4](https://likec4.dev) dynamic views **before** the code: every step,
 and every case — no network, a double tap, no rights, a limit — as its own
 branch, with the rule it follows (`BT-4`) or a red open question (`❓ Q-3`) where
@@ -183,9 +230,8 @@ pass:
   names are the rules, there is no prose rules file to drift;
 - every container's `metadata { path }` exists, and LikeC4 validates.
 
-You then read the final spec against the draft, with a reason for every
-difference. Everything lives in `spec/`: the plan (an index plus one file per
-milestone), the diagrams, the contract, the decisions, the tracker.
+You then read the final diagrams against the draft, with a reason for every
+difference. Everything lives in `spec/`: the plan, the milestones' specs, the diagrams, the contract, the decisions, the tracker.
 Format and example: [`docs/spec-format.md`](docs/spec-format.md).
 
 ## One config, not copied templates
@@ -200,6 +246,7 @@ zones:
     verify: "pytest -q"
 verify_all: "ruff check . && pytest -q"
 review:
+  spec: auto                     # review each spec before the build; or off
   rounds: { develop: 3, fix: 2 }
 ```
 
@@ -213,7 +260,7 @@ nothing in the project.
 Full reference: [`docs/config.md`](docs/config.md). Worked examples:
 [`docs/examples/`](docs/examples/).
 
-Each spawned role runs on a **tier**, not a named model: the reviewer,
+Each spawned role runs on a **tier**, not a named model: both reviewers,
 spec-writer and security hunter on `top`, the builder, acceptance and refuter on
 `middle`. Claude Code maps the tiers to `opus` / `sonnet` / `haiku`; in Codex
 you name the model (and reasoning effort) behind each tier once. Table and
@@ -227,6 +274,7 @@ and each agent lives exactly as long as its authorship does:
 
 | | lifetime | why |
 |---|---|---|
+| `spec-reviewer` | fresh every round | it must not have written the spec, nor be anchored to its own first reading |
 | `implementer` | fresh per step, **held** across that step's review rounds | the agent that wrote the code knows why it chose what it chose; a new one re-deriving that from a diff is worse and costs more |
 | `reviewer` | **fresh every round** | a reviewer that blessed something in round one is anchored to bless it again. Its cold start is identical on every spawn and therefore cached — carrying its transcript over would cost more, not less |
 | `acceptance` | fresh every round | same reason, plus it must never learn how the thing was built |
@@ -249,8 +297,8 @@ contents.
 ## What ships
 
 ```
-skills/     init · plan · spec · worktree · step-loop · acceptance-loop · autopilot · security-audit
-agents/     implementer · reviewer · acceptance · spec-writer · security-*
+skills/     init · plan · spec · review · worktree · step-loop · acceptance-loop · autopilot · stats · security-audit
+agents/     spec-reviewer · implementer · reviewer · acceptance · spec-writer · security-*
 bin/        verdict (the gate) · drive (browser hands) · probe · spec (the spec check and freeze)
 hooks/      the spec freeze — denies edits to approved diagrams during a build
 docs/       pipeline*.html · steploop*.html — the two animations, regenerable

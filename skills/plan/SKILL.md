@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Turn a request into a plan of numbered milestones in spec/PLAN.md (one file per milestone, or one file for all) — each with its own steps, its "done when" checklist, and an explicit yes or no on whether it needs acceptance. Use before building anything larger than one step, and to keep the plan honest as work lands.
+description: Keep the long-term plan (spec/PLAN.md, a list of milestones) and write the spec of the milestone that comes next — behaviour, architecture, steps, and an explicit yes or no on acceptance — for the owner to approve before anything is built. Use before building anything larger than one step, and to keep the plan honest as work lands.
 ---
 
 # plan — break the work into milestones a machine can finish and a person can check
@@ -22,7 +22,26 @@ Read `aikit.yml` first: `plan.path`, `plan.milestones`, `plan.markers`,
 `language`, and whether there is a `spec` block. The plan is written in
 `language` — it is a document for the owner, not for a model.
 
-## 0. One file, or one file per milestone
+## 0. The plan and the specs
+
+Two documents, for two questions:
+
+- **The plan** — what we are building and in what order. A long-term list: one
+  line per milestone, readable in a minute.
+- **The spec of a milestone** — how that milestone must behave, how it is
+  arranged, and the steps to build it. This is what the owner approves, what is
+  reviewed before the build, and what the code is judged against.
+
+**Write the spec when the milestone is next, not when it enters the plan.** A
+milestone three ahead is one line; written out now, it would be rewritten after
+the first two land. Write several specs at once only when the owner wants a long
+unattended run: autopilot builds approved specs without stopping, and stops for
+approval at the first milestone that has none.
+
+The `spec` block in `aikit.yml` and the `spec` skill are about the *diagrams*
+that illustrate a spec. A project without them still has specs.
+
+Where they live:
 
 - **`plan.milestones` set** (what `init` writes for a new project, e.g.
   `spec/milestones`) — `plan.path` is an **index**, and each milestone lives in
@@ -43,11 +62,13 @@ same status glyph its heading has:
 
 ## Open
 - → M3 — Kid earns bonus minutes for a task · [M3](milestones/M3.md)
-- → M4 — Parent sees a weekly report · [M4](milestones/M4.md)
+- → M4 — Parent sees a weekly report
 
 ## Done
 - ✅ M2 — Parent creates tasks · 2026-12-01 · [M2](milestones/done/M2.md)
 ```
+
+M4 has no link because it has no spec yet. Writing the spec adds the link.
 
 When a milestone closes, its file moves to `<plan.milestones>/done/` and its
 line moves under "Done" — in the same commit as the work. The file itself is
@@ -67,7 +88,7 @@ movement.
 For manual or parallel worktrees, include the [scheduling metadata](../../docs/worktrees.md)
 before the steps. Identify dependencies, shared contracts and scarce resources.
 Keep IDs stable in both plan formats. For spec.journeys link the proposed
-capabilities and journey IDs in the Spec line. Require acceptance for behavior
+capabilities and journey IDs in the Diagrams line. Require acceptance for behavior
 changes. Keep the owner's scenario as extra context for the generated walk.
 
 ## 1. The shape
@@ -89,37 +110,68 @@ written out at length, with a worked example — read it if anything below is
 ambiguous.
 
 ```markdown
-## → M57 — A new client's file carries its card data · planned 2026-09-07
+## → M57 — A new client's file carries its card data · planned 2026-09-07 · approved 2026-09-08
 
-<What changes, in prose, with the reasoning. "Why" matters more than "what"
-here: it is what the acceptance agent uses to tell a deliberate omission from
-an unfinished one. Without it, a capability left out on purpose gets filed as
-a bug.>
+<Why, and what changes, in prose. "Why" matters more than "what": it is what the
+acceptance agent uses to tell a deliberate omission from an unfinished one.
+Name what is left out on purpose.>
 
-**Spec:** <only with a `spec` block — the scenarios this milestone draws or
-changes, new endpoints, the rule-ID range. One line; the spec-writer draws them
-when the milestone opens, and the owner approves the drawing then.>
-
-### M57.1 — The parser accepts the card block
-### M57.2 — The web form writes it back
-
-**E2E:** <the tests that must be green, by name, or "none">
-
-**Done when** <the criteria a person can check — not "the code is written",
-but what becomes true for whoever uses it. One line each, as many as the
-milestone needs; this block is the acceptance agent's whole specification, and
-it walks it point by point.>
+**Done when**
+<The behaviour, one line each: what a person gets, the rules and limits, what
+happens when something is refused, missing or fails. Not "the code is written".
+The acceptance agent walks this block point by point.>
 
 acceptance: yes
 <The owner's scenario, in words: how a person actually uses this. Required
 whenever acceptance is yes.>
+
+**Architecture:** <"no change", or 1–5 lines: what is added or changed, and why
+this way. See below.>
+
+**Diagrams:** <only with a `spec` block — the scenarios this milestone draws or
+changes, new endpoints, the rule-ID range. One line.>
+
+**E2E:** <the tests that must be green, by name, or "none">
+
+### M57.1 — The parser accepts the card block
+### M57.2 — The web form writes it back
 ```
+
+The order is for the owner: what they decide comes first, the work comes last.
+A spec written before this order existed keeps its own. Older ones also name the
+diagrams line `**Spec:**`; it means the same.
+
+**`· approved <date>` goes into the heading when the owner says yes, and only
+then.** It is how a later session, or autopilot, knows. A change to behaviour or
+architecture after that removes it until the owner agrees again.
+
+**The architecture line is about choices that are expensive to undo.** Write
+"no change" unless the milestone:
+
+- adds, removes or splits a service, module or screen flow, or makes one depend
+  on another it did not depend on;
+- changes what is stored, or where and how: a new field or record type counts;
+- changes a public API, or adds an external dependency;
+- departs from the project's rules or from an earlier decision.
+
+Then say what was chosen and why, and the alternative when it was a real one:
+
+```markdown
+**Architecture:** gifts go to a new `gifts` table, not into `history`: the daily
+limit needs a sum by date, and `history` has none.
+```
+
+No classes, file lists or signatures: the builder settles those with the code in
+front of them. How code is written in general belongs in the project's
+rulebooks, not in every spec.
 
 Use the words from `plan.markers` rather than the English above — a project
 whose plan is Russian writes `**Готово, когда**` and `приёмка: да`, and the
 markers config is what tells every skill where to look. `**E2E:**` is the one
 exception: it has no marker because nothing looks for it mechanically, so keep
-it in that literal form whatever language the plan is in.
+it in that literal form whatever language the plan is in. The architecture and
+diagrams lines take the plan's language (`**Архитектура:** без изменений`), and
+so does the approval mark (`· утверждено <дата>`).
 
 **Mark state in the heading — `→` planned, `✅` done, each with its date — and
 that glyph is not decoration.** It is what `plan.markers.milestone` keys on, so it
@@ -140,6 +192,13 @@ milestone deleted after landing takes its reasoning with it.
 "done when" as a sentence about what becomes true for a user, it is not a
 milestone — it is a step, and it belongs inside one.
 
+**Behaviour goes in "done when", work goes in the steps.** "Done when" is the
+spec: what a person gets, the rules and limits, what happens when something is
+refused or fails. A step says what to build and in what order. A rule buried in
+a step is one the owner approves without reading and acceptance never walks, so
+the owner must be able to approve the behaviour from that block alone. State
+each rule once: a step may point at it, not repeat it with its own wording.
+
 **A step is one pass of work.** If a step needs its own plan, it is a
 milestone. If two steps cannot be reviewed apart from each other, they are one
 step.
@@ -154,10 +213,12 @@ blocker, and what has landed by then should be worth having.
 
 ## 3. Two gates, and only two
 
-**The plan gate.** Nothing is built until the owner approves the plan. This is
+**The spec gate.** Nothing is built until the owner approves its spec — behaviour
+and architecture together. The plan itself needs a yes only on what is in it and
+in which order. This is
 the cheapest gate in the system and the one that prevents a fleet spending a
-night building the wrong product. Present the milestones, wait, and do not
-start on "obviously fine" ones in the meantime.
+night building the wrong product. Present it, wait, and do not start on
+an "obviously fine" one in the meantime.
 
 **The acceptance line.** Every milestone carries an explicit yes or no, and
 the answer is the owner's:
@@ -210,15 +271,21 @@ line is never a default of "no".
    invent a plan for a project that did not ask for one.
 2. Ask whatever you genuinely cannot infer. Scope, ordering and the acceptance
    line are the owner's; structure is yours.
-3. Write the milestones. For each: the prose with reasoning, the steps, the
-   "done when", the acceptance line, and a scenario when acceptance is yes —
-   and, with a `spec` block, the one-line **Spec:** naming which scenarios it
-   touches. Do not draw the diagrams here: a milestone three ahead would be
-   drawn against code that does not exist yet. The `spec` skill draws each one
-   when it opens. With `plan.milestones` set, each milestone is its own file
-   and gets a line in the index (§0).
-4. Present them for approval — including every acceptance line you proposed.
-   Do not start building.
+3. **The plan**: a line per milestone, in order, each ending in something a
+   person can see.
+4. **The spec of the next milestone** (§1), or of as many as the owner asked
+   for. Read the code it touches and the project's rules before you write the
+   architecture line: "no change" is a claim about that code. With
+   `plan.milestones` set the spec is its own file, linked from the plan (§0);
+   without it, a section of the plan file. Do not draw the diagrams here. The
+   `spec` skill draws them when the milestone opens.
+5. **Have the spec reviewed**, unless `review.spec` is `off` or there is a
+   `spec` block (then the `spec` skill does it, with the scenarios drawn).
+   Follow [spec-review](../../docs/spec-review.md). You wrote it, so you are the
+   last one to see what it leaves out.
+6. Present it for approval: the review's questions first, then the behaviour,
+   the architecture line and the acceptance line you proposed. Do not start
+   building. On a yes, put `· approved <date>` in the heading and commit.
 
 Two things people ask that the shape above does not answer. **Numbering** on a
 fresh plan starts at `M1`. **The plan commit** goes on the branch you are

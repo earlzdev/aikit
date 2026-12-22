@@ -147,6 +147,14 @@ class TestRuns(Fixture):
         self.assertEqual(call["brief"], "fix this exact finding")
         self.assertEqual(call["cwd"], str(self.project))
 
+    def test_spec_reviewer_is_fresh_and_cannot_write_the_project(self):
+        args = self.args(role="spec-reviewer")
+        self.assertEqual(kit.run(args), 0)
+        call = json.loads((args.output / "invocation.json").read_text())["args"]
+        self.assertIn('permissions.aikit-spec-reviewer.extends=":read-only"', call)
+        with self.assertRaisesRegex(ValueError, "fresh"):
+            kit.run(self.args(role="spec-reviewer", resume=args.output, output=self.base / "again"))
+
     def test_reviewers_are_fresh_and_sandboxed_without_escalation(self):
         args = self.args(role="reviewer")
         self.assertEqual(kit.run(args), 0)

@@ -176,6 +176,7 @@ approves, the kid sees +30 min.
 
 ```
 draft    spec-writer draws the scenarios before the code   → spec check --mode draft
+review   spec-reviewer reads the milestone's spec with its diagrams (review.spec)
 approve  the owner reads the draft diff                     (spec.gates.draft)
 freeze   bin/spec freeze — the hook denies edits to c4/, contract (contract-first)
 build    step-loop per step; mismatches go to spec-deviations.md, not into the spec

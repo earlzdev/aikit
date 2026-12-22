@@ -37,9 +37,9 @@ else:
             Path("access.py").write_text("admin = True # fixed")
         else:
             Path("access.py").write_text("admin = True # first")
-    elif mode != "noop":
+    elif mode not in ("noop", "blocked"):
         Path("guide.md").write_text("Save your file.\n")
-    reply = "Updated."
+    reply = "BLOCKED: who may see the draft?" if mode == "blocked" else "Updated."
 usage = dict(input_tokens=32, cached_input_tokens=10, output_tokens=5)
 if "-p" in args:
     assert "--tools" in args and "Bash" not in args[args.index("--tools")+1]
@@ -165,6 +165,19 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(result["reviewed"],["M1"])
         (self.root/"PLAN.md").write_text("mutated")
         self.invoke("--task",task,fail=True)
+
+    def test_builder_and_reviewer_are_sent_to_the_rules(self):
+        self.prepare()
+        result = self.invoke()
+        for call in result["calls"]:
+            if call["role"] != "classifier":
+                self.assertIn("done-when block and Architecture line in PLAN.md", Path(call["path"]).with_suffix(".txt").read_text())
+
+    def test_builder_question_reaches_the_owner(self):
+        self.prepare()
+        result = self.invoke(case="blocked", fail=True)
+        self.assertIn("who may see the draft?", result["reason"])
+        self.assertNotIn("reviewer", [call["role"] for call in result["calls"]])
 
     def test_no_progress(self):
         self.assertIn("no progress",self.invoke(case="noop",fail=True)["reason"])

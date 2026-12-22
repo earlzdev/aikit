@@ -47,7 +47,8 @@ The standalone command uses the smaller of the develop and fix caps.
    Run the forecast checks before editing unless the previous reviewed tree
    already passed all of them. Preserve any stricter project baseline.
 2. Start a builder using the resolved model and effort. Capture the step
-   independently of earlier uncommitted changes. A blocked role, changed
+   independently of earlier uncommitted changes. A blocked role (`BLOCKED:`, for example a
+   question the spec does not answer), changed
    policy or freeze, unchanged output or repeated tree stops the run.
 3. Classify the actual scope. Only an explicit spelling task passing the
    single-word prose test may reuse a forecast. Apply the registered check

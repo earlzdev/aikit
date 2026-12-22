@@ -25,9 +25,10 @@ version: 1
 language: ru            # ru | en
 
 plan:
+  # The long-term plan: the list of milestones.
   path: spec/PLAN.md
-  # Optional. Set it and PLAN.md becomes an index, with each milestone in its
-  # own file here (`M3.md`; closed ones under `done/`). Omit it and every
+  # Optional. Where each milestone's spec lives: PLAN.md stays a list, and each
+  # milestone gets its own file here (`M3.md`; closed ones under `done/`). Omit it and every
   # milestone is a section of `path`. See the `plan` skill, §0.
   milestones: spec/milestones
   # The plan is prose a human reads, so its section markers are words, and
@@ -74,6 +75,9 @@ zones:
 verify_all: "uv run ruff check . && uv run mypy && uv run pytest -q"
 
 review:
+  # Independent review of a milestone's spec BEFORE it is built: auto | off.
+  # See docs/spec-review.md.
+  spec: auto
   # Which persona reviews. `reviewer` is the one aikit ships; name a
   # project persona instead if the project has zone reviewers of its own.
   reviewer: reviewer
@@ -87,6 +91,7 @@ review:
   rounds:
     develop: 3          # cap for a normal implementation step
     fix: 2              # cap for a fix or refactor
+    spec: 2             # cap for the review of a spec, before the build
 
 acceptance:
   rounds: 3
@@ -155,7 +160,7 @@ spec:
 # that carry weight".
 models:
   roles:                # role → tier; only the roles you move
-    implementer: middle # shipped: reviewer, spec-writer, security-hunter = top;
+    implementer: middle # shipped: reviewer, spec-reviewer, spec-writer, security-hunter = top;
                         #          implementer, acceptance, security-refuter = middle
   # claude:             # tier → Claude model; defaults top=opus middle=sonnet low=haiku
   #   low: haiku
@@ -205,6 +210,12 @@ the most expensive false positive there is — it burns a whole round.
 runs the changed zone's command; a reviewer is told to run it itself rather
 than trust a claim. A zone whose verify command is missing or wrong turns
 every review round into a reading exercise.
+
+**`review.spec`** — `auto` is also what an absent key means. Before a milestone
+is built, a fresh reviewer looks for cases it misses and contradictions with the
+code ([spec-review.md](spec-review.md)). A question only the owner can answer
+stops an unattended run, even with `spec.gates.draft: auto`. Set `off` for a
+project whose specs are reviewed elsewhere.
 
 **`models`** — every role ships with a tier ([models.md](models.md)): the
 reviewer, spec-writer and hunter on `top`, the builder, acceptance and refuter

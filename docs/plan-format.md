@@ -1,4 +1,9 @@
-# The plan file, by example
+# The plan and a milestone's spec, by example
+
+The **plan** is the long-term list of milestones. The **spec** of a milestone
+says how it behaves, how it is arranged and in which steps it is built. The spec
+is written when the milestone is next, reviewed ([spec-review.md](spec-review.md)),
+and approved by the owner before the build.
 
 The full specification is the `plan` skill (`skills/plan/SKILL.md`). This is
 one screen of what it produces, so a reader can see the shape before reading
@@ -44,30 +49,39 @@ acceptance: no
 
 ---
 
-## → M57 — A new client's file carries its card data · planned 2026-09-07
+## → M57 — A new client's file carries its card data · planned 2026-09-07 · approved 2026-09-08
 
 Today the card is filled in by hand after the file is uploaded, and the two
 drift apart within a day. The file becomes the source of truth for both.
+Files uploaded before this stay as they are: nobody asked to convert them.
 
-### M57.1 — The parser accepts the card block
-### M57.2 — The web form writes it back on save
-
-**E2E:** `test_client_file_card_e2e.py`
-
-**Done when** you upload one file and the client's card shows what the file
-says, with nothing typed twice.
+**Done when**
+- You upload one file and the client's card shows what the file says, with
+  nothing typed twice.
+- A field changed in the form is in the file the next time it is downloaded.
+- A file with a broken card block is refused with the line that is wrong, and
+  the client's card does not change.
 
 acceptance: yes
 Upload a file for a brand-new client, open the card, change one field in the
 web form, save, then download the file again and check the change is in it.
+
+**Architecture:** the card is stored only in the file; the `cards` table goes.
+Two copies are what drifted apart. Alternative: sync both ways, which keeps the
+second copy.
+
+**E2E:** `test_client_file_card_e2e.py`
+
+### M57.1 — The parser accepts the card block
+### M57.2 — The web form writes it back on save
 ```
 
 **One file per milestone.** With `plan.milestones` set in `aikit.yml`, the
 same milestone sections live in `<plan.milestones>/M57.md`, and `PLAN.md` is an
 index — general rules, then one line per milestone with its status glyph and a
-link; closed milestones move to `done/`. The `plan` skill, §0. With a `spec`
-block, each milestone also carries a one-line `**Spec:**` naming the scenarios
-it draws — see `docs/spec-format.md`.
+link; closed milestones move to `done/`. The `plan` skill, §0. A milestone
+without a link has no spec yet. With a `spec` block, a spec also carries a
+`**Diagrams:**` line naming the scenarios it draws — see `docs/spec-format.md`.
 
 A project writing its plan in another language uses its own words and records
 them in `plan.markers` — that config is what tells every skill where the "done

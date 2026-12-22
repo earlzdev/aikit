@@ -89,7 +89,13 @@ Ref: <commit>
 <the spec-writer's report, verbatim>
 ```
 
-`TaskStop` it, then the gate — `spec.gates.draft`, default `owner`:
+`TaskStop` it. **Then the spec review**, unless `review.spec` is `off`: follow
+[spec-review](../../docs/spec-review.md) for this milestone and its drafted
+scenarios. The gate below sees the text after its fixes, and its questions are
+presented first. An open question stops here even with `auto`. If a fix changed
+the scenarios, the new draft commit replaces the ref.
+
+Then the gate — `spec.gates.draft`, default `owner`:
 
 - **owner** — stop and present the report: the scenarios to open
   (`npx likec4 start <spec.c4>`), new endpoints, new rules, open questions.

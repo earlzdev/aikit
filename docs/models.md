@@ -19,6 +19,7 @@ HOW:  §1 the shipped role → tier table; §2 tier → model per runtime; §3 t
 |---|---|---|
 | `classifier` | **low** | A short, fresh assessment with no project exploration. |
 | `reviewer` | **top** | The gate. Nothing passes on the author's word; a gate that misses things costs a round and still lets the defect through. |
+| `spec-reviewer` | **top** | Finds what the plan does not say. It reads little, and a hole it misses is built, tested and reviewed before anyone sees it. |
 | `spec-writer` | **top** | Draws what the owner approves instead of reading code. A wrong scenario is built faithfully. |
 | `security-hunter` | **top** | Finding a real, replayable exploit is the hardest reasoning aikit asks for. |
 | `implementer` | **middle** | Most of the tokens. Its work is checked by the verify command and the reviewer on every round. |

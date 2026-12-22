@@ -63,7 +63,7 @@ verify_all, before changing the plan in D. No promotion during feature work.
 ## Opt-in verification policy
 
 With adaptive.enabled true, [the Python controller](../../docs/controller.md)
-owns phase B in each checkout, including feature workers. After A and A2
+owns phase B in each checkout, including feature workers. After A, A1 and A2
 invoke bin/autopilot run once for the milestone. Wait for its exit without
 model polling. Use the runtime of the current session. Never dispatch
 individual phase B roles, retry failures manually or switch to the generic
@@ -81,9 +81,10 @@ and missing measurements in the summary.
 Check all of these, and stop on any that fails. They are cheap, and each one
 has produced a wasted night somewhere:
 
-1. **The plan exists and is approved.** `plan.path` has milestones, and the
-   owner has said yes to them. No approval → invoke the `plan` skill and stop
-   at its gate. Autopilot never approves its own plan.
+1. **The next milestone has an approved spec** — `· approved <date>` in its
+   heading, or, in a project that does not write the mark, a yes you can point
+   to. No spec or no approval → invoke the `plan` skill for that milestone and
+   stop at its gate. Autopilot never approves a spec it wrote.
 2. **The working tree is clean**, or its changes are yours from an earlier run.
    Unrelated uncommitted work is the owner's; do not build on top of it and do
    not stash it away.
@@ -117,6 +118,10 @@ For each milestone in plan order, oldest unfinished first:
 **A. Open it.** Read the milestone whole — text, reasoning, steps, "done when",
 the acceptance line and the scenario. If the acceptance line is missing, stop
 and ask (see the `acceptance-loop` skill: a missing line is not a "no").
+
+**A1. The spec review — only without a `spec` block**, and unless `review.spec`
+is `off`. Follow [spec-review](../../docs/spec-review.md) for this milestone
+before its first step, unless its record already covers this text and this code. With a `spec` block the review is part of A2.
 
 **A2. The spec draft — only when `aikit.yml` has a `spec` block.** Invoke the
 `spec` skill, §2: the scenarios are drawn before any code, and with
@@ -196,7 +201,8 @@ went, rather than a recital assembled from memory at the end:
 `<tracker>/<milestone>/carry-over.md`, where each step-loop's Medium and Low
 list went. §5 cites these; nothing else has to remember them.
 
-**E. Take the next one** — and re-read the plan file before you do. A milestone
+**E. Take the next one** — if it has an approved spec; otherwise have the `plan`
+skill write and review it, and stop for the owner. And re-read the plan file before you do. A milestone
 three ahead was written before anything was built; if what you just learned
 changes it, say so and adjust it before starting rather than halfway through.
 
@@ -242,6 +248,11 @@ Stop, keep everything done so far, and report. Never work around any of these:
   out to mean something else. Say so. Do not build your own interpretation of
   it. A spec deviation that changes what a person sees, or a rule the owner
   approved in the draft, is this case too.
+- **The spec review left a question for the owner**, or its cap is spent. Ask
+  with the options and the recommendation; build nothing of this milestone
+  until the answer is in the spec.
+- **An implementer stopped with `BLOCKED:`** on behaviour or
+  architecture the spec does not settle. The question goes to the owner; never answer it to keep going.
 - **A spec gate set to `owner`** — the draft before the build, the final review
   before the close. Not a failure: the run waits for the owner, and the report
   says which file to read.

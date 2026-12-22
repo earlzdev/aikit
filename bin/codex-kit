@@ -23,9 +23,9 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
-ROLES = ("classifier", "implementer", "reviewer", "acceptance", "security-hunter", "security-refuter", "spec-writer")
-FRESH_ONLY = {"classifier", "reviewer", "acceptance", "security-refuter", "spec-writer"}
-READ_ONLY = {"classifier", "reviewer", "security-refuter"}
+ROLES = ("classifier", "implementer", "reviewer", "acceptance", "security-hunter", "security-refuter", "spec-writer", "spec-reviewer")
+FRESH_ONLY = {"classifier", "reviewer", "acceptance", "security-refuter", "spec-writer", "spec-reviewer"}
+READ_ONLY = {"classifier", "reviewer", "spec-reviewer", "security-refuter"}
 # A tier in docs/models.md may name a reasoning effort as well as a model; the
 # runner passes it through as Codex's model_reasoning_effort and never picks one.
 EFFORT = re.compile(r"[a-z]{2,16}")

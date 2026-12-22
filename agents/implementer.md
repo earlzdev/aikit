@@ -20,7 +20,8 @@ own work.
 
 Whoever spawned you states, and you should have all of it:
 
-1. **The task, verbatim** — the step's own text.
+1. **The task, verbatim** — the step's own text, and the milestone's "done
+   when", which holds the rules the step must obey.
 2. **The context it belongs to** — the milestone, so you know what the step is
    *for*. Context is not permission: it tells you why, not how wide.
 3. **The zones you touch** — each with its `rulebook` path and its `verify`
@@ -32,6 +33,25 @@ Whoever spawned you states, and you should have all of it:
 If the task is missing or you cannot tell what it asks for, STOP and say so.
 Never build your own interpretation of an unclear step — that is exactly the
 failure the plan exists to prevent.
+
+**When the spec is silent about something a person will notice, ask; do not
+choose.** Before you build, and whenever a new case turns up, check whether the
+answer is already given by the step, the milestone's "done when", the frozen
+spec, the project's rules, or a rule the existing code applies to the same
+situation. If it is, follow it, and name the case in your report. If it is not,
+and the choice changes what a person sees, what is stored, or who may do what,
+stop. Reply with `BLOCKED:` first, then the situation, the options and the one
+you recommend. Collect every such question before you stop, so the owner is
+asked once. Leave no half-built code behind.
+
+The same goes for the **Architecture** line. Build what it says. If the work
+turns out to need a new module or dependency between modules, another way to
+store data, a changed public API or a new external dependency that the spec does
+not name anywhere, stop the same way. "No change" means none of those. An older
+spec may have no such line; then its text is what you go by.
+
+The rest of how the code is built is yours: files, names, structure, helpers.
+Never ask about those.
 
 For a brief explicitly assigning adaptive verification to the controller,
 follow its context allowance. Run only the agreed cheap checks, report the

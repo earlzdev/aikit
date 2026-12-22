@@ -2,6 +2,50 @@
 
 Newest first. What changed, and why.
 
+## 0.12.0 — 2026-12-22
+
+### A plan of milestones, a spec for each, reviewed before the build
+
+- **The plan is a long-term list; every milestone gets a spec.** The spec holds
+  the behaviour ("done when"), the architecture, acceptance and the steps, in
+  that order. It is written when the milestone is next, so autopilot stops for
+  approval at a milestone without one. Existing files keep working as they are.
+- **An Architecture line**: "no change", or what changes and why. The owner
+  approves it with the behaviour, and nothing new stops the run for it. The spec
+  reviewer works out what the criteria need stored, connected or exposed and
+  compares, a builder that needs more than it says stops, and code that departs
+  from it is High. How code is written in general stays in
+  the project's own rulebooks.
+- **`· approved <date>`** in the heading records the owner's yes.
+
+The step reviewer judges code against the task, so a hole in the task itself was
+built faithfully and approved. A milestone now gets an independent read while it
+is still text.
+
+- **`spec-reviewer`** — a fresh, read-only agent on tier `top`. It looks for
+  missing cases, contradictions with the code, criteria nobody can check, and
+  decisions the author made silently. It hunts business logic: a
+  finding must name a concrete situation and what a person wrongly ends up
+  with. Seven at most, no comments on wording.
+- **It reads one milestone, the next to be built**, and only the code that
+  milestone depends on. A second round runs only after a Critical or High was
+  fixed. Milestones with nothing observable to break are skipped.
+- **Questions go to the owner and stop an unattended run**, also with
+  `spec.gates.draft: auto`.
+- **On by default in existing projects.** `review.spec: off` disables it;
+  `review.rounds.spec` is its cap.
+- **`/aikit:review spec` and `/aikit:review code`** run either review by hand in
+  any repository, without `aikit.yml`. They leave no aikit files in the project,
+  commit nothing, and never start on their own.
+- **Rules live in "done when", work lives in the steps**, so the owner can
+  approve the behaviour from one block. The builder and the step reviewer now
+  always get that block. Before, only the last step's text happened to carry it.
+- **A builder no longer fills a gap in the spec.** When nothing settles what a
+  person should get, it stops with `BLOCKED:` and the question goes to the
+  owner. The step reviewer files an unreported choice of that kind as High.
+
+New: `agents/spec-reviewer.md`, `docs/spec-review.md`, `skills/review`.
+
 ## 0.11.0 — 2026-12-20
 
 ### Python controller for adaptive builds

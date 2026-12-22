@@ -130,7 +130,8 @@ else:
         self.assertTrue(Path(old["candidate"]).is_dir())
 
     def test_split_plan_and_cycle(self):
-        self.plan.write_text("- → M2 — фича [M2](parts/M2.md)\n")
+        # M3 is in the long-term plan but has no spec yet, so it is not eligible.
+        self.plan.write_text("- → M2 — фича [M2](parts/M2.md)\n- → M3 — потом\n")
         (self.root / "parts").mkdir()
         (self.root / "parts/M2.md").write_text("## → M2 — фича\n")
         self.assertEqual(self.wt("schedule", "--milestones", "parts")["eligible"], ["M2"])

@@ -44,7 +44,7 @@ including the role timeouts. Request scoped permission to run that command
 if nested sandboxing blocks Codex. Never expose a project command registry
 through the role broker. For other orchestrated runs, use the local `aikit_roles.run_role` MCP tool. It binds
 one workspace and ignored evidence directory at server startup, accepts only
-the seven known roles, and always uses local mode. It exposes no arbitrary
+the eight known roles, and always uses local mode. It exposes no arbitrary
 command, executable, workspace change or unrestricted profile. An initial call
 starts a fresh session; its returned `run_id` resumes only a held implementer
 or hunter. Read its report and status, then apply the existing gates. The MCP
@@ -90,7 +90,7 @@ reviewer's verdict and run the existing acceptance/security gates separately.
 For an implementer's next fix round, use a new output directory and
 `--resume <previous-output-directory>`. The runner resumes the exact saved
 session, and rejects cross-role, cross-project or cross-runtime resumes.
-Reviewers, acceptance agents and refuters must always start fresh. A hunter
+Reviewers, spec reviewers, acceptance agents and refuters must always start fresh. A hunter
 may be resumed to complete a defective report, as the security skill specifies.
 
 Calls are synchronous and run without the shared Codex daemon. Wait for the runner to finish before reading results
