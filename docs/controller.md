@@ -32,7 +32,8 @@ role outputs and token counters are recorded per call.
 
 The controller reads plan.path and optional plan.milestones using the worktree
 parser. Use the standard open milestone heading and numbered steps such as
-`## → M12` and `### M12.1`. Resolve dependencies first. Use --pause-after M12.1
+`## → M12 — Title · approved 2026-12-22` and `### M12.1`. Without the approval in
+the heading the run does not start. Resolve dependencies first. Use --pause-after M12.1
 for an owner decision. Once approved, repeat the command without that option.
 The controller validates the whole reviewed prefix before advancing. Paused
 time is excluded. A repeat on a completed run revalidates the evidence without

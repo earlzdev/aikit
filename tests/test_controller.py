@@ -115,6 +115,15 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(state["profile"],"strict")
         self.assertEqual(len([c for c in state["calls"] if c["role"]=="reviewer"]),3)
 
+    def test_unapproved_spec_does_not_start(self):
+        self.plan.write_text(self.plan.read_text().replace(" · approved 2026-12-22", ""))
+        self.prepare()
+        result = subprocess.run([BIN/"autopilot","run","M1","--runtime","codex","--environment","fixture"],
+                                cwd=self.root, text=True, capture_output=True, env=self.env, timeout=35)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("not approved", result.stderr)
+        self.assertFalse((self.out/"progress.json").exists())
+
     def test_invalid_classifier(self):
         state = self.invoke(case="corrupt",fail=True)
         self.assertEqual(len(state["calls"]),1)

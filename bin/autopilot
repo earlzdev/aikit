@@ -26,11 +26,14 @@ def tool(name, *args, allow_failure=False):
 
 def steps(cfg, milestone):
     plan = cfg.get("plan", {})
-    entries = runpy.run_path(str(BIN/"worktree"))["plan"](
+    worktree = runpy.run_path(str(BIN/"worktree"))
+    entries = worktree["plan"](
         Path.cwd(), plan.get("path", "PLAN.md"), plan.get("milestones"))
     row = entries[milestone]
     require(not row["done"] and all(entries[d]["done"] for d in row["depends"]),
             "milestone closed or dependencies unfinished")
+    reason = worktree["unapproved"](milestone, row)
+    require(not reason, reason)
     text = Path(row["path"]).read_text()
     body = next(part for part in re.split(r"(?m)(?=^## )", text)
                 if re.match(rf"## → {milestone}\b", part))

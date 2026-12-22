@@ -2,7 +2,22 @@
 
 Newest first. What changed, and why.
 
-## Unreleased — one format document per question
+## 0.13.0 — 2026-12-22
+
+### Only approved specs start, and specs out of order
+
+- **A program checks the approval.** `bin/worktree open` and `schedule`, and the
+  adaptive controller, refuse a milestone whose heading has no
+  `· approved <date>` (or `· утверждено <дата>`). Ordinary autopilot asks the new
+  `bin/worktree approved M<n>` before each milestone. Before, only the
+  instructions said so. An open milestone approved earlier needs the mark added.
+- **`/aikit:plan M4 M5 M7`** prepares specs out of order, so there is something to
+  run in parallel. Each has its own review and approval, is compared with the
+  other open specs, and says what it depends on and what it shares.
+- **A plan line without a spec** is now known to the scheduler: shown as `no spec
+  yet`, and allowed in `Depends on`. Before, such a dependency was an error.
+
+### One format document per question
 
 `docs/spec-format.md` described the diagrams, and the shape of a milestone's
 spec was inside `docs/plan-format.md`. Now `spec-format.md` is what goes into

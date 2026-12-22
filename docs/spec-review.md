@@ -14,7 +14,8 @@ HOW:  §1 when, §2 the round, §3 what happens to the report, §4 the record.
 
 `review.spec` in `aikit.yml`: `auto` (the default, also when absent) or `off`.
 
-**One milestone at a time, the one about to be built.** A milestone three ahead
+**One milestone per reviewer, and only a milestone about to be built** — the next
+one, or those the owner had prepared out of order to run in parallel. Any other
 will change before anyone reaches it, so reviewing it now is paid for twice.
 
 | Project | Where the review happens |
@@ -44,6 +45,8 @@ Spawn a **fresh** `spec-reviewer`, its model resolved by [models.md](models.md)
 2. the file with the spec and the milestone's ID, the project's rules, and the
    architecture diagram and decisions (`system.c4`, ADRs) when they exist;
 3. with a `spec` block, the scenario and journey files this milestone changes;
+   With other open specs, their paths too, to check this one against: a shared
+   rule, stored data or module, and whether `Depends on` and `Capabilities` say so;
 4. the language of the report: `language` from `aikit.yml`, or the spec's own;
 5. in round 2 only: the previous report, verbatim, and the diff of the fixes;
 6. nothing about why the author thinks the plan is good.

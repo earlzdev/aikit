@@ -22,6 +22,22 @@ def git(cwd, *args):
     return p.stdout.strip()
 
 
+APPROVED = re.compile(r"(?i)(approved|утвержд[её]н[аоы]?)\s+(\d{4}-\d\d-\d\d|\d\d\.\d\d\.\d{4})\b")
+
+
+def approved(key, body):
+    """The owner's yes is a dated part of the heading: `· approved 2026-12-22`."""
+    heading = re.search(rf"(?m)^## [→✅] {key}\b.*$", body)
+    return bool(heading) and any(APPROVED.match(part.strip()) for part in heading[0].split("·")[1:])
+
+
+def unapproved(key, task):
+    """Why this milestone may not be built yet, or an empty string."""
+    if not task["path"]:
+        return "no spec yet"
+    return "" if task["approved"] else f"spec of {key} not approved, its heading has no `· approved <date>`"
+
+
 def plan(root, filename, split):
     """Titles and done-when text can use any language. IDs and metadata are stable."""
     source = inside(root, filename)
@@ -35,6 +51,9 @@ def plan(root, filename, split):
             require(re.search(rf"(?m)^## {glyph} {key}\b", body), f"index disagrees with {key}")
             require(key not in entries, f"duplicate {key}")
             entries[key] = (glyph, body, path)
+        # A line without a link is a milestone whose spec is not written yet.
+        for glyph, key in re.findall(r"(?m)^[-*] ([→✅]) (M\d+)\b", text):
+            entries.setdefault(key, (glyph, "", None))
     else:
         for body in re.split(r"(?m)(?=^## )", text):
             match = re.match(r"## ([→✅]) (M\d+)\b", body)
@@ -54,7 +73,8 @@ def plan(root, filename, split):
         deps = values("Depends on")
         require(set(deps) <= entries.keys(), f"unknown dependency of {key}")
         result[key] = dict(done=glyph == "✅", depends=deps, resources=values("Resources"),
-                           capabilities=values("Capabilities"), path=str(path.relative_to(root)),
+                           capabilities=values("Capabilities"),
+                           approved=approved(key, body), path=str(path.relative_to(root)) if path else None,
                            fingerprint=digest(body.strip()))
     seen = set()
 
@@ -123,6 +143,8 @@ class Registry:
         task = self.tasks[key]
         if task["done"]:
             return "done"
+        if unapproved(key, task):
+            return unapproved(key, task)
         for dep in task["depends"]:
             if not self.integrated(dep):
                 return "waiting for " + dep
@@ -286,6 +308,11 @@ class Registry:
         if a.action == "status":
             return {"claims": self.claims, "unclaimed": {k: self.reason(k) or "eligible" for k in self.tasks
                                                          if k not in self.claims}}
+        if a.action == "approved":
+            require(key in self.tasks, f"unknown milestone {key}")
+            require(not self.tasks[key]["done"], f"{key} is done")
+            require(not unapproved(key, self.tasks[key]), unapproved(key, self.tasks[key]))
+            return {"milestone": key, "spec": self.tasks[key]["path"], "approved": True}
         if a.action == "open":
             return {"workspace": self.claim(key, "manual"),
                     "caller_changes": git(self.root, "status", "--porcelain")}
@@ -408,7 +435,7 @@ def schedule(reg, a):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["open", "status", "schedule", "pause", "resume",
+    parser.add_argument("action", choices=["open", "approved", "status", "schedule", "pause", "resume",
                                           "handoff", "prepare", "check-target", "confirm", "cleanup"])
     parser.add_argument("milestone", nargs="?")
     parser.add_argument("--plan", default="PLAN.md")

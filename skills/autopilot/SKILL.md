@@ -37,7 +37,9 @@ improvise the values.
 ## Select execution mode first
 
 For `--parallel N`, follow [worktrees](../../docs/worktrees.md). Read the
-approved plan and YAML in the caller's checkout. Stop for missing approval.
+plan and YAML in the caller's checkout. The scheduler starts only milestones
+whose spec is approved and names the reason for every other one: pass on "no
+spec yet" and "not approved", and offer `/aikit:plan M<n> M<m>` to prepare them.
 Pass the configured plan, split directory, target and workspace flags to
 `bin/worktree schedule --parallel N`. Inspect the preview. Then repeat with
 `--runtime claude` or `--runtime codex` matching this session. Keep the controller
@@ -81,10 +83,15 @@ and missing measurements in the summary.
 Check all of these, and stop on any that fails. They are cheap, and each one
 has produced a wasted night somewhere:
 
-1. **The next milestone has an approved spec** — `· approved <date>` in its
-   heading, or, in a project that does not write the mark, a yes you can point
-   to. No spec or no approval → invoke the `plan` skill for that milestone and
-   stop at its gate. Autopilot never approves a spec it wrote.
+1. **The next milestone has an approved spec.** A program decides, not you:
+   `"$AIKIT/bin/worktree" approved M<n> --plan <plan.path>`, with
+   `--milestones <plan.milestones>` when set. Exit 0 → build. Anything else →
+   nothing of this milestone is built: invoke the `plan` skill for it and stop
+   at its gate. Autopilot never approves a spec it wrote. Only when the owner
+   already said yes to this exact text, in words you can quote, put the mark in
+   the heading, commit it, and run the check again. A plan that numbers its
+   milestones some other way than `M<n>` is not readable by the command: look
+   for the same mark in the heading yourself.
 2. **The working tree is clean**, or its changes are yours from an earlier run.
    Unrelated uncommitted work is the owner's; do not build on top of it and do
    not stash it away.
@@ -115,7 +122,7 @@ that needed it was the reviewer.
 
 For each milestone in plan order, oldest unfinished first:
 
-**A. Open it.** Read the milestone whole — text, reasoning, steps, "done when",
+**A. Open it.** Run the approval check of §1 for this milestone. Read the milestone whole — text, reasoning, steps, "done when",
 the acceptance line and the scenario. If the acceptance line is missing, stop
 and ask (see the `acceptance-loop` skill: a missing line is not a "no").
 
@@ -202,7 +209,9 @@ went, rather than a recital assembled from memory at the end:
 list went. §5 cites these; nothing else has to remember them.
 
 **E. Take the next one** — if it has an approved spec; otherwise have the `plan`
-skill write and review it, and stop for the owner. And re-read the plan file before you do. A milestone
+skill write and review it, and stop for the owner. Keep the plan's order: when a
+later milestone is already approved, say so in the report, do not jump to it.
+And re-read the plan file before you do. A milestone
 three ahead was written before anything was built; if what you just learned
 changes it, say so and adjust it before starting rather than halfway through.
 

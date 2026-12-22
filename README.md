@@ -158,7 +158,7 @@ spec/
 └── tracker/                what the agents record as they work
 ```
 
-A milestone gets its spec when its turn comes, not when it enters the plan. The
+A milestone gets its spec when its turn comes, or earlier if you ask. The
 spec is what you approve, in this order:
 
 - **Done when** — the behaviour: what a person gets, the rules, the refusals;
@@ -203,10 +203,12 @@ Use `/aikit:stats M12` to see role time, token usage and check reuse.
 ## Work on independent milestones
 
 ```
+/aikit:plan M12 M13 M15          # prepare and review these specs, out of order
 /aikit:worktree M12              # open or resume a manual feature
 /aikit:autopilot --parallel 3    # schedule up to three independent workers
 ```
 
+Only a milestone whose spec you approved can start; a program checks the mark.
 Both use the [same plan](docs/worktrees.md). Manual claims stay separate.
 Each worker stops before integration. Review and walk the combined product
 in a separate checkout before merging. Existing autopilot stays sequential.

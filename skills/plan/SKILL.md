@@ -34,9 +34,26 @@ Two documents, for two questions:
 
 **Write the spec when the milestone is next, not when it enters the plan.** A
 milestone three ahead is one line; written out now, it would be rewritten after
-the first two land. Write several specs at once only when the owner wants a long
-unattended run: autopilot builds approved specs without stopping, and stops for
-approval at the first milestone that has none.
+the first two land. Autopilot builds approved specs without stopping, and stops
+for approval at the first milestone that has none.
+
+**Out of order, when the owner asks for it** — `/aikit:plan M5`, or
+`/aikit:plan M4 M5 M7` to build them in parallel or in one long run. Write those
+specs and no others:
+
+- **Say what each one stands on.** Add the [scheduling lines](../../docs/worktrees.md)
+  under the "why": `Depends on:`, `Capabilities:`, `Resources:`. Read the code
+  and the plan's lines before it to fill them in. Two milestones that change the
+  same part of the product share a capability, and then they do not run together.
+- **If it needs a milestone that is not built yet**, say so before writing. The
+  spec would describe code nobody has seen, so offer to write it later. If the
+  owner still wants it, `Depends on:` holds it back until that one lands.
+- **Compare the specs with each other**, and with every other open spec: the same
+  rule stated two ways, the same stored data changed twice. Settle it in the
+  text, or ask.
+- **Each spec has its own review and its own yes.** Reviews may run at the same
+  time, one reviewer per spec. An approval of one says nothing about the others.
+- Tell the owner which of them can run in parallel, which cannot, and why.
 
 The `spec` block in `aikit.yml` and the `spec` skill are about the *diagrams*
 that illustrate a spec. A project without them still has specs.
@@ -85,9 +102,8 @@ text unchanged, closed ones under `done/`, the general rules kept in the index,
 `plan.milestones` added to `aikit.yml`. Commit it alone, so its diff is pure
 movement.
 
-For manual or parallel worktrees, include the [scheduling metadata](../../docs/worktrees.md)
-before the steps. Identify dependencies, shared contracts and scarce resources.
-Keep IDs stable in both plan formats. For spec.journeys link the proposed
+For manual or parallel worktrees, identify dependencies, shared contracts and
+scarce resources in the scheduling lines. Keep IDs stable in both plan formats. For spec.journeys link the proposed
 capabilities and journey IDs in the Diagrams line. Require acceptance for behavior
 changes. Keep the owner's scenario as extra context for the generated walk.
 
@@ -144,7 +160,9 @@ A spec written before this order existed keeps its own. Older ones also name the
 diagrams line `**Spec:**`; it means the same.
 
 **`· approved <date>` goes into the heading when the owner says yes, and only
-then.** It is how a later session, or autopilot, knows. A change to behaviour or
+then.** `bin/worktree` and the adaptive controller refuse to start a milestone
+without it, so it is written exactly like this: a part of the heading, between
+`·` marks, with the date. `утверждено <дата>` counts too. A change to behaviour or
 architecture after that removes it until the owner agrees again.
 
 **The architecture line is about choices that are expensive to undo.** Write
@@ -275,8 +293,8 @@ line is never a default of "no".
    line are the owner's; structure is yours.
 3. **The plan**: a line per milestone, in order, each ending in something a
    person can see.
-4. **The spec of the next milestone** (§1), or of as many as the owner asked
-   for. Read the code it touches and the project's rules before you write the
+4. **The spec of the next milestone** (§1), or of the ones the owner named (§0,
+   out of order). Read the code it touches and the project's rules before you write the
    architecture line: "no change" is a claim about that code. With
    `plan.milestones` set the spec is its own file, linked from the plan (§0);
    without it, a section of the plan file. Do not draw the diagrams here. The

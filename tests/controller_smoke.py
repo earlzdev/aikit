@@ -13,7 +13,7 @@ def project(root):
     git("init", "-q")
     (root/".gitignore").write_text(".acceptance/\n")
     (root/"guide.md").write_text("Save your fole.\n")
-    (root/"PLAN.md").write_text("## → M1 — Guide\n### M1.1 — Fix the spelling typo fole to file in guide.md only.\n")
+    (root/"PLAN.md").write_text("## → M1 — Guide · approved 2026-12-22\n### M1.1 — Fix the spelling typo fole to file in guide.md only.\n")
     policy = dict(adaptive=dict(enabled=True, controller=dict(max_calls=5,seconds=300)),
                   checks=dict(docs=dict(paths=["guide.md"], command="git diff --quiet HEAD -- guide.md || grep -Fxq 'Save your file.' guide.md", cache=True),
                               full=dict(command="test -s guide.md")))

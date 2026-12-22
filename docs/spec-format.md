@@ -13,6 +13,7 @@ diagrams that can illustrate a spec: [diagrams-format.md](diagrams-format.md).
 |---|---|---|
 | Heading | What does a person get? Is it approved? | yes |
 | Why | Why do this, and what is left out on purpose? | yes |
+| Scheduling lines | What must be built first, and what may not run beside it? | only to run milestones in parallel |
 | **Done when** | How does it behave? | yes |
 | acceptance | Does somebody walk it by hand, and how? | yes: `yes` or `no` |
 | **Architecture** | What changes that is expensive to undo? | yes, even as "no change" |
@@ -59,7 +60,22 @@ which would store the same thing twice.
 
 **Heading.** `→` is planned, `✅` is done. The title says what a person gets, not
 what is coded: "A user gifts points", not "Add GiftService". `approved <date>`
-appears only when the owner has said yes.
+appears only when the owner has said yes. A program checks it: without the mark the
+milestone does not start.
+
+**Scheduling lines.** Right after the "why", and only when milestones are prepared
+to run in parallel. The keys stay in English:
+
+```markdown
+Depends on: M55
+Capabilities: gifts
+Resources: device-1
+```
+
+`Depends on` is what must be built first, or `none`. `Capabilities` are the parts of the product
+it changes: two milestones that share one do not run together, and one without
+this line runs alone. `Resources` are things only one can use at a time: a phone,
+a port, a migration.
 
 **Done when.** One line, one thing that can be checked. Cover four kinds:
 

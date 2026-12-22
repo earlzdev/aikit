@@ -67,6 +67,9 @@ an uncheckable criterion counts when it leaves that result open.
   the job. High. When two arrangements are both reasonable and expensive to
   swap later, it is a question. This is the one finding that needs no person
   harmed: name what will be built twice, or cannot be undone cheaply.
+- **A clash with another open spec**, when your brief names some: both change the
+  same rule, stored data or module, and neither `Depends on` nor a shared
+  capability says so. They would be built side by side and meet at the merge.
 - **An order that cannot work** — a step that needs something a later one makes.
 
 ## What is not a finding

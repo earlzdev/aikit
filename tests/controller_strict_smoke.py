@@ -13,7 +13,7 @@ if __name__ == "__main__":
         root.mkdir()
         cfg = project(root)
         (root/"PLAN.md").write_text(
-            "## → M1 — Editing rights\n### M1.1 — In access.py allow editing for owners or admins. "
+            "## → M1 — Editing rights · approved 2026-12-22\n### M1.1 — In access.py allow editing for owners or admins. "
             "Keep the boolean function signature. Deny everyone else. Update test_access.py to cover "
             "all four boolean pairs. No other changes.\n")
         (root/"access.py").write_text("def can_edit(owner: bool, admin: bool) -> bool:\n    return owner\n")

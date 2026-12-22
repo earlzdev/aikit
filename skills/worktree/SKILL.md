@@ -20,6 +20,8 @@ local changes. If already claimed by autopilot, show its status only.
 Print an exact quoted cd command and how to start a new session there.
 Never reuse the caller's broker, change its branch or start building on open.
 If the feature lacks the planned text at its base, explain the discrepancy.
+If it is refused as "no spec yet" or "not approved", nothing is opened: offer
+`/aikit:plan M12` to write or approve the spec. Never add the mark yourself.
 For status print each owner, phase, path and reason for waiting.
 
 For other actions follow the matching section of the worktree guide. Opening

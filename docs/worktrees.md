@@ -8,22 +8,29 @@ branches and sibling directories. A manual checkout can also be attached.
 
 ## Plan
 
+**Only an approved milestone can start.** Its heading carries `· approved <date>`
+(or `· утверждено <дата>`), which the owner's yes puts there. `open`, `schedule`
+and the adaptive controller refuse any other, and `status` says why: `no spec
+yet`, or `not approved`. `bin/worktree approved M12` asks about one milestone.
+To have several ready at once, prepare them out of order: `/aikit:plan M12 M13`.
+A milestone that is only a line in the plan can still be named in `Depends on`.
+
 Use ordinary milestone headings and the existing acceptance markers. Add these
 optional metadata lines before the steps. Keep metadata keys in English, values
 are comma-separated identifiers. Include shared contracts, migrations, ports
 or scarce devices under Resources. One resource ID gives one exclusive lease.
 
 ```markdown
-## → M12 — Bonus time
+## → M12 — Bonus time · planned 2026-12-20 · approved 2026-12-22
 Depends on: none
 Capabilities: bonus-time
 Resources: balance-api, device-1
 
-## → M13 — Notifications
+## → M13 — Notifications · planned 2026-12-20 · approved 2026-12-22
 Capabilities: notifications
 Resources: device-2
 
-## → M14 — Parent dashboard
+## → M14 — Parent dashboard · planned 2026-12-20
 Depends on: M12, M13
 Capabilities: dashboard, bonus-time, notifications
 ```

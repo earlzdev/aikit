@@ -26,9 +26,9 @@ class Project(unittest.TestCase):
         self.git("config", "commit.gpgsign", "false")
         (self.root / ".gitignore").write_text(".acceptance/\n")
         self.plan = self.root / "PLAN.md"
-        self.plan.write_text("## → M12 — Bonus\nCapabilities: bonus\n"
-                             "## → M13 — Tasks\nCapabilities: tasks\n"
-                             "## → M14 — Both\nDepends on: M12, M13\nCapabilities: tasks, bonus\n")
+        self.plan.write_text("## → M12 — Bonus · approved 2026-12-22\nCapabilities: bonus\n"
+                             "## → M13 — Tasks · approved 2026-12-22\nCapabilities: tasks\n"
+                             "## → M14 — Both · approved 2026-12-22\nDepends on: M12, M13\nCapabilities: tasks, bonus\n")
         self.git("add", ".")
         self.git("commit", "-qm", "base")
 
@@ -91,7 +91,7 @@ else:
             self.assertNotEqual(first["M12"]["final"], second["M12"]["final"])
 
     def test_parallel_limit_and_interruption(self):
-        self.plan.write_text("".join(f"## → M{i} — item\nCapabilities: cap{i}\n" for i in range(1, 6)))
+        self.plan.write_text("".join(f"## → M{i} — item · approved 2026-12-22\nCapabilities: cap{i}\n" for i in range(1, 6)))
         self.git("commit", "-qam", "independent items")
         manual = Path(self.wt("open", "M1")["workspace"]["path"])
         (manual / "keep").touch()
@@ -129,11 +129,46 @@ else:
         self.assertNotEqual(old["candidate_base"], new["candidate_base"])
         self.assertTrue(Path(old["candidate"]).is_dir())
 
+    def test_only_approved_specs_start(self):
+        text = self.plan.read_text()
+        for mark in ("", " · approved", " · not approved 2026-12-22", " · planned 2026-12-22"):
+            self.plan.write_text(text.replace("M12 — Bonus · approved 2026-12-22", "M12 — Bonus" + mark))
+            self.git("commit", "-qam", "spec " + mark)
+            self.assertEqual(self.wt("schedule", "--parallel", "3")["eligible"], ["M13"])
+            self.cli("worktree", "open", "M12", rc=2)
+            self.cli("worktree", "approved", "M12", rc=2)
+        self.assertIn("not approved", self.wt("status")["unclaimed"]["M12"])
+        self.wt("approved", "M13")
+        self.plan.write_text(text)
+        self.git("commit", "-qam", "approve")
+        self.assertEqual(self.wt("schedule", "--parallel", "3")["eligible"], ["M12", "M13"])
+
+    def test_withdrawn_approval_stops_a_claimed_milestone(self):
+        self.wt("open", "M12")
+        self.wt("handoff", "M12", "--owner", "auto")
+        self.assertIn("M12", self.wt("schedule", "--parallel", "3")["eligible"])
+        self.plan.write_text(self.plan.read_text().replace("M12 — Bonus · approved 2026-12-22", "M12 — Bonus"))
+        self.assertNotIn("M12", self.wt("schedule", "--parallel", "3")["eligible"])
+
+    def test_specs_prepared_out_of_order(self):
+        # M3 has no spec yet. M4 and M5 are ready; only M4 needs M3 first.
+        self.plan.write_text("- ✅ M1 — old, no link\n- → M3 — later\n"
+                             "- → M4 — a · [M4](parts/M4.md)\n- → M5 — b · [M5](parts/M5.md)\n")
+        (self.root / "parts").mkdir()
+        for key, dep in (("M4", "M3"), ("M5", "M1")):
+            (self.root / f"parts/{key}.md").write_text(
+                f"## → {key} — x · approved 2026-12-22\nDepends on: {dep}\nCapabilities: {key}\n")
+        self.assertEqual(self.wt("schedule", "--parallel", "3", "--milestones", "parts")["eligible"], ["M5"])
+        waiting = self.wt("status", "--milestones", "parts")["unclaimed"]
+        self.assertEqual(waiting["M3"], "no spec yet")
+        self.assertEqual(waiting["M4"], "waiting for M3")
+        self.cli("worktree", "approved", "M3", "--milestones", "parts", rc=2)
+
     def test_split_plan_and_cycle(self):
         # M3 is in the long-term plan but has no spec yet, so it is not eligible.
         self.plan.write_text("- → M2 — фича [M2](parts/M2.md)\n- → M3 — потом\n")
         (self.root / "parts").mkdir()
-        (self.root / "parts/M2.md").write_text("## → M2 — фича\n")
+        (self.root / "parts/M2.md").write_text("## → M2 — фича · утверждено 2026-12-22\n")
         self.assertEqual(self.wt("schedule", "--milestones", "parts")["eligible"], ["M2"])
         self.plan.write_text("## → M2\nDepends on: M2\n")
         self.cli("worktree", "schedule", rc=2)

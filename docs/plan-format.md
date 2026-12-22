@@ -22,7 +22,8 @@ not here but in its spec, `M<n>.md`: [spec-format.md](spec-format.md).
 
 - `→` is planned, `✅` is done, with the date.
 - **A line without a link has no spec yet.** The spec is written when the
-  milestone is next, and the link is added then.
+  milestone is next, or earlier when you ask (`/aikit:plan M58 M59`), and the link
+  is added then.
 - The title says what a person gets.
 - The general rules apply to every spec, so no spec repeats them.
 - When a milestone closes, its line moves under "Done" and its file to `done/`.
