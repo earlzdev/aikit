@@ -1,200 +1,98 @@
-# The spec, by example
+# A milestone's spec: what goes into `M<n>.md`
 
-<!--
-WHAT: the shape of `spec/` in a project that runs aikit with the `spec` block.
-WHY:  the owner reads diagrams instead of code. Everything the code already
-      knows is generated or checked against it; only what the code cannot say
-      is written by hand — intent, the scenario across several codebases, why
-      it was built this way, and the questions nobody has answered yet.
-HOW:  the `spec` skill runs the draft → freeze → sync cycle; `bin/spec check`
-      is the mechanical half; `agents/spec-writer.md` writes the diagrams.
--->
+One milestone, one spec, one file: `spec/milestones/M57.md`. It says how the
+milestone must behave, how it is arranged, and in which steps it is built. The
+owner approves it before the build, and the code is judged against it.
 
-## What lives where
+The list of milestones is the plan: [plan-format.md](plan-format.md). The
+diagrams that can illustrate a spec: [diagrams-format.md](diagrams-format.md).
 
-```
-project/
-├── CLAUDE.md                  how to work + a short "Product" section
-├── aikit.yml
-├── spec/
-│   ├── PLAN.md                index: open milestones, then done ones
-│   ├── milestones/
-│   │   ├── M3.md              one milestone per file
-│   │   └── done/M1.md, M2.md
-│   ├── decisions/
-│   │   └── 0001-bonus-counted-on-backend.md
-│   ├── contract/
-│   │   └── openapi.yaml       generated from code, or written first
-│   ├── c4/                    only when diagrams were chosen at init
-│   │   ├── system.c4          what the system is made of
-│   │   ├── bonus-time.c4      the scenarios of one feature
-│   │   └── screens/           screenshots the acceptance agent took
-│   └── tracker/               per-milestone artefacts, committed
-└── tests/                     test names carry rule IDs: the rules live here
-```
+## The sections, in order
 
-| What | Written by | Checked by |
+| Section | The question it answers | Required |
 |---|---|---|
-| scenarios (`c4/<feature>.c4`) | spec-writer, approved by the owner | `bin/spec check` |
-| architecture (`c4/system.c4`) | spec-writer | LikeC4 validate, `metadata { path }` exists |
-| contract | the code (`generated`) or the spec-writer (`contract-first`) | every endpoint a scenario names is in it |
-| rules | test names: `BT-4: balance 0 → unlock` | every rule a scenario cites has a test |
-| decisions | spec-writer, when a milestone chooses between alternatives | the owner |
-| product context | init, once, in `CLAUDE.md` | the owner |
+| Heading | What does a person get? Is it approved? | yes |
+| Why | Why do this, and what is left out on purpose? | yes |
+| **Done when** | How does it behave? | yes |
+| acceptance | Does somebody walk it by hand, and how? | yes: `yes` or `no` |
+| **Architecture** | What changes that is expensive to undo? | yes, even as "no change" |
+| **Diagrams** | Which scenarios are drawn? | only with a `spec` block in `aikit.yml` |
+| **E2E** | Which end-to-end tests must be green? | yes, even as "none" and why |
+| Steps | In what order is it built? | yes |
 
-There is no prose rules file and no `project.md`. A rules file restates what
-the tests already say and drifts from them; `CLAUDE.md` is loaded into every
-agent anyway.
+The owner decides everything down to Architecture. The rest is for the builder.
 
-## Rule IDs
-
-`<prefix>-<n>`: `BT-4` is rule 4 of the Bonus Time feature. Prefixes are listed
-in `spec.prefixes`. An ID never changes and a deleted rule's number is never
-reused. The same ID appears in three places: a scenario step (`· BT-4` or in its
-notes), a test name (`test('BT-4: balance 0 → unlock')`), and, optionally, a
-comment on the branch of code that implements it. `bin/spec rules` prints the
-rule list straight from the tests.
-
-Open questions are `Q-<n>`, numbered across the project, drawn as a red step.
-
-## `c4/system.c4`
-
-```
-specification {
-  element actor
-  element system
-  element container
-  element component
-}
-
-model {
-  parent = actor 'Parent'
-  child  = actor 'Child'
-  screenTime = system 'Screen Time' {
-    kidApp = container 'Kid app' {
-      metadata { path 'src/kid-app' }
-      tasksScreen = component 'Tasks screen' {
-        link ./screens/kid-tasks.png 'Screen'
-      }
-    }
-    parentApp = container 'Parent app' {
-      metadata { path 'src/parent-app' }
-      reviewScreen = component 'Review screen' {
-        link ./screens/parent-review.png 'Screen'
-      }
-    }
-    backend = container 'Backend' {
-      metadata { path 'src/backend' }
-      api = component 'REST API'
-    }
-  }
-}
-```
-
-## `c4/bonus-time.c4` — the scenarios, the part you read
-
-```
-views {
-  dynamic view j1 {
-    title 'J-1. Kid earns minutes for a task'
-    variant sequence
-
-    child -> screenTime.kidApp.tasksScreen 'taps "Done"'
-    screenTime.kidApp.tasksScreen -> screenTime.backend.api 'POST /tasks/{id}/done' {
-      notes 'BT-1: status → done. BT-2: a second tap changes nothing.'
-    }
-    alt {
-      when 'no network' {
-        screenTime.kidApp.tasksScreen -> screenTime.kidApp.tasksScreen 'queues the tap · BT-5'
-      }
-      when 'task deleted while offline' {
-        screenTime.kidApp.tasksScreen -> child '❓ Q-3. What does the kid see?' {
-          color red
-        }
-      }
-    }
-    parent -> screenTime.parentApp.reviewScreen 'approves'
-    screenTime.parentApp.reviewScreen -> screenTime.backend.api 'POST /tasks/{id}/approve · BT-3'
-  }
-}
-```
-
-`npx likec4 start spec/c4` opens it; **Start** on a scenario walks it step by
-step.
-
-## `contract/openapi.yaml`
-
-```yaml
-paths:
-  /tasks/{id}/done:
-    post:
-      summary: Kid marks a task done (BT-1, BT-2)
-      responses:
-        "200": { description: status=done }
-        "409": { description: already approved }
-```
-
-Generated contracts are committed: the owner reviews the contract's diff, not
-the routes.
-
-## `decisions/0001-bonus-counted-on-backend.md`
+## A whole spec
 
 ```markdown
-# 0001 — Bonus minutes are counted on the backend
-Status: accepted · 2026-12-10
-Context: a kid can change the device clock or reinstall the app.
-Decision: the balance lives on the backend; the app only shows it.
-Consequence: offline taps are queued; the balance updates after sync.
-```
+## → M57 — A user gifts points to a friend · planned 2026-09-07 · approved 2026-09-08
 
-## A milestone with a spec
-
-```markdown
-## → M3 — Kid earns bonus minutes for a task · planned 2026-12-12
-
-Why: kids ignore tasks without a reward. Minutes are counted on the backend,
-not on the device (decision 0001).
-
-**Spec:** scenario J-1 in c4/bonus-time.c4 — new; POST /tasks/{id}/done,
-POST /tasks/{id}/approve; rules BT-1…BT-5.
-
-### M3.1 — Backend marks a task done and adds minutes
-### M3.2 — Kid app shows the new balance, works offline
-
-**E2E:** `tests/backend/tasks.test.ts`
+People ask to share points. The daily limit keeps one mistake from emptying an
+account. Cancelling a gift is left out: support does it by hand.
 
 **Done when**
-- the kid taps "Done", the parent approves → the balance grows by the task's minutes
-- tapping "Done" twice adds the minutes once
+- Ann gifts Bob 30 points: she has 30 less, he has 30 more.
+- A person gifts at most 100 points a day (UTC), all receivers together. Exactly
+  100 is allowed. A gift over the limit is refused whole: "Daily limit reached".
+- The history shows who gifted whom.
+- A gift does not raise the receiver's loyalty level.
+- Refused, with nothing changed: not enough points, an amount of zero or less, a
+  gift to yourself, an unknown or blocked user.
 
 acceptance: yes
-The parent creates "Clean room, 30 min", the kid marks it done, the parent
-approves, the kid sees +30 min.
+Ann opens Bob's profile, gifts him 30 points and sees her new balance. Bob opens
+his history and sees the gift from Ann. Ann tries to gift 80 more and reads why
+she cannot.
+
+**Architecture:** a gift is two new records in `history`, with the date and the
+other person; the limit is counted from them. Alternative: a counter per day,
+which would store the same thing twice.
+
+**E2E:** `test_gift_e2e.py`
+
+### M57.1 — The backend moves the points and refuses what it must
+### M57.2 — The daily limit
+### M57.3 — The gift button and the history line
 ```
 
-## The cycle
+## How to write each section
 
-```
-draft    spec-writer draws the scenarios before the code   → spec check --mode draft
-review   spec-reviewer reads the milestone's spec with its diagrams (review.spec)
-approve  the owner reads the draft diff                     (spec.gates.draft)
-freeze   bin/spec freeze — the hook denies edits to c4/, contract (contract-first)
-build    step-loop per step; mismatches go to spec-deviations.md, not into the spec
-thaw
-sync     spec-writer makes the diagrams say what the code does → spec check --mode final
-accept   acceptance walks the milestone, captures the screens the sync listed
-review   the owner reads draft → final                      (spec.gates.final)
-close
-```
+**Heading.** `→` is planned, `✅` is done. The title says what a person gets, not
+what is coded: "A user gifts points", not "Add GiftService". `approved <date>`
+appears only when the owner has said yes.
 
-What `bin/spec check --mode final` fails on:
+**Done when.** One line, one thing that can be checked. Cover four kinds:
 
-- LikeC4 does not validate;
-- a scenario names an endpoint the contract does not have;
-- a scenario cites a rule no test carries;
-- an element's `metadata { path }` does not exist.
+1. what a person gets when all goes well, with real numbers;
+2. the rules and limits, including what happens exactly at the limit;
+3. every refusal, and that nothing changes after it;
+4. what must *not* happen.
 
-What it warns about: an endpoint no scenario shows, a tested rule no scenario
-cites, a container with no path, an open question (`--strict` makes those fail).
-Whether a scenario describes the behaviour *correctly* is not mechanical — that
-is the owner's final review.
+| Vague | Checkable |
+|---|---|
+| Gifting works correctly | Ann gifts Bob 30: she has 30 less, he has 30 more |
+| There is a daily limit | At most 100 a day (UTC); exactly 100 is allowed |
+| Errors are handled | A gift to yourself is refused, no balance changes |
+
+A rule that appears only in a step is in the wrong place: the owner approves
+this block.
+
+**acceptance.** `yes` when there is something a person can use, followed by how
+they use it, in plain words. `no` when there is nothing to walk.
+
+**Architecture.** "No change", or one to five lines: what changes and why this
+way, with the alternative if it was a real one. It is about modules and what
+depends on what, stored data, public API and external dependencies. No classes,
+signatures or file lists: the builder settles those.
+
+**Steps.** Each is one pass of work with its own review. A step says what to
+build. It may point at a rule above and does not restate it.
+
+## In another language
+
+The words come from `plan.markers`. A Russian spec writes `**Готово, когда**`,
+`приёмка: да`, `**Архитектура:**`, `**Диаграммы:**` and `утверждено <дата>`.
+`**E2E:**` stays as it is.
+
+The `plan` skill (`skills/plan/SKILL.md`) writes specs and holds the full rules.
+What happens to a spec before the build: [spec-review.md](spec-review.md).

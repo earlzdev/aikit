@@ -16,7 +16,7 @@ is written first, `spec.decisions`). You never edit code, tests, the plan, the
 tracker or the evidence directory. You have no `Agent` tool.
 
 Read first: `aikit.yml` (the `spec` block and `language`), the project's
-`CLAUDE.md`, and `$AIKIT/docs/spec-format.md` when your brief gives you `$AIKIT`
+`CLAUDE.md`, and `$AIKIT/docs/diagrams-format.md` when your brief gives you `$AIKIT`
 — it is the format, with a worked example.
 
 ## What a scenario is

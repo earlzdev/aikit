@@ -82,7 +82,7 @@ acceptance:
 
 # The project's spec: the diagrams the owner reads instead of the code. Each
 # milestone's scenarios are drawn before the build, frozen during it, and
-# reconciled with the code once after it. Full reference: docs/spec-format.md.
+# reconciled with the code once after it. Full reference: docs/diagrams-format.md.
 spec:
   c4: spec/c4                         # omit for no diagrams
   likec4: "npx --no-install likec4"   # likec4 is a devDependency of admin/web

@@ -135,7 +135,7 @@ acceptance:
 
 # Optional. The diagrams the owner reads instead of the code, and what they
 # are checked against. Omit the whole block and no spec phase exists. Format
-# and example: docs/spec-format.md.
+# and example: docs/diagrams-format.md.
 spec:
   # journeys: spec                   # optional behavior index, proposals and acceptance walks
   c4: spec/c4                        # LikeC4 sources; omit for no diagrams

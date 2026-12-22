@@ -105,9 +105,11 @@ Milestones are numbered **`M<n>`** — M for milestone — and a step carries it
 milestone's number with a suffix: `M57.1`, `M57.2`. On a project with no plan
 yet, start at `M1`. Nothing parses the prefix, so a project that already
 numbers differently keeps its own scheme; §"Producing a plan" step 1 says the
-existing file wins. `docs/plan-format.md` in this plugin is the same format
-written out at length, with a worked example — read it if anything below is
-ambiguous.
+existing file wins.
+
+**Before you write a spec, read [spec-format](../../docs/spec-format.md)**: every
+section of `M<n>.md`, a whole example, and vague criteria next to checkable
+ones. [plan-format](../../docs/plan-format.md) is the same for the plan.
 
 ```markdown
 ## → M57 — A new client's file carries its card data · planned 2026-09-07 · approved 2026-09-08

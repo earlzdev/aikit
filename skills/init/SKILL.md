@@ -147,7 +147,7 @@ unless the owner agreed to move them in §2.
 - `spec/decisions/` (empty is fine) and, when diagrams are wanted,
   `<spec.c4>/system.c4` with the containers you mapped in §1, each with
   `metadata { path '…' }`, plus an empty `<spec.c4>/screens/`. No scenarios: the
-  first milestone's draft draws them. The format is `$AIKIT/docs/spec-format.md`.
+  first milestone's draft draws them. The format is `$AIKIT/docs/diagrams-format.md`.
 - `likec4` as a dev dependency (`npm i -D likec4`) when the project has a
   `package.json`; otherwise set `spec.likec4` to a command that runs it
   (`npx -y likec4@<version>`). Say which you did.

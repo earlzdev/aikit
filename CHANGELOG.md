@@ -2,6 +2,13 @@
 
 Newest first. What changed, and why.
 
+## Unreleased — one format document per question
+
+`docs/spec-format.md` described the diagrams, and the shape of a milestone's
+spec was inside `docs/plan-format.md`. Now `spec-format.md` is what goes into
+`M<n>.md`, section by section with an example; `plan-format.md` is the list of
+milestones; the diagrams moved to `docs/diagrams-format.md`. No format changed.
+
 ## 0.12.0 — 2026-12-22
 
 ### A plan of milestones, a spec for each, reviewed before the build

@@ -95,7 +95,7 @@ and one unrelated capability so the reader has to find the right one.
 
 ### M1.1 — Define the shortest useful journey
 
-Extend `docs/spec-format.md` and add a worked fixture. Use stable journey IDs,
+Extend `docs/diagrams-format.md` and add a worked fixture. Use stable journey IDs,
 a title, actor, Given/When/Then, rule references and optional diagram links.
 Allow ordered actions for multi-actor flows. Mark unresolved outcomes as open
 questions. A proposed behavior must never appear as an observed fact.

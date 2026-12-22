@@ -180,7 +180,8 @@ How it goes:
 6. The next milestone with an approved spec starts. Without one, autopilot
    writes it, has it reviewed, and waits for you.
 
-Format: [`docs/plan-format.md`](docs/plan-format.md). The review:
+What goes into a spec, with an example: [`docs/spec-format.md`](docs/spec-format.md).
+The plan: [`docs/plan-format.md`](docs/plan-format.md). The review:
 [`docs/spec-review.md`](docs/spec-review.md).
 
 ## Understand a feature and try it
@@ -232,7 +233,7 @@ pass:
 
 You then read the final diagrams against the draft, with a reason for every
 difference. Everything lives in `spec/`: the plan, the milestones' specs, the diagrams, the contract, the decisions, the tracker.
-Format and example: [`docs/spec-format.md`](docs/spec-format.md).
+Format and example: [`docs/diagrams-format.md`](docs/diagrams-format.md).
 
 ## One config, not copied templates
 
