@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""One ticket worked in several repositories, with the pipeline's files kept out of them.
+
+The workspace is the folder above the checkouts whose aikit.yml has a `workspace`
+block. Everything the pipeline writes goes to the ticket's task folder there.
+"""
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+from adaptive_policy import load_yaml
+from aikit_state import digest, owner_approved, require
+
+# Files and words that belong to the pipeline, never to a shared repository.
+FILES = re.compile(r"(^|/)(aikit\.ya?ml|SPEC\.md|step-notes\.md|carry-over\.md|draft-review\.(md|json)|verdict\.json"
+                   r"|\.aikit[^/]*|\.acceptance)(/|$)")
+WORDS = re.compile(r"(?i)\baikit\b|\bstep-loop\b|\bacceptance-loop\b")
+
+
+def git(cwd, *args):
+    p = subprocess.run(["git", *args], cwd=cwd, text=True, capture_output=True, timeout=120)
+    require(p.returncode == 0, f"{Path(cwd).name}: {p.stderr.strip() or 'git ' + args[0] + ' failed'}")
+    return p.stdout.strip()
+
+
+def fingerprint(path):
+    p = subprocess.run([sys.executable, str(Path(__file__).resolve().with_name("verdict")), "tree"],
+                       cwd=path, text=True, capture_output=True, timeout=120)
+    require(p.returncode == 0, p.stderr.strip())
+    return p.stdout.strip()
+
+
+def workspace(start):
+    for folder in (start, *start.parents):
+        path = folder / "aikit.yml"
+        if path.is_file():
+            cfg = load_yaml(path)
+            if isinstance(cfg, dict) and cfg.get("workspace"):
+                return folder, cfg
+    raise ValueError("no aikit.yml with a `workspace` block here or above")
+
+
+class Ticket:
+    def __init__(self, start, value):
+        self.root, self.cfg = workspace(start)
+        ws = self.cfg["workspace"]
+        match = re.match(rf"({ws['ticket']})(-[A-Za-z0-9-]+)?$", value)
+        require(match, f"{value} is not a ticket of this workspace ({ws['ticket']})")
+        self.id = match[1]
+        parents = {self.root / Path(ws[k].format(name="x")).parent for k in ("task", "code")}
+        names = sorted({p.name for parent in parents if parent.is_dir() for p in parent.iterdir()
+                        if p.is_dir() and re.match(rf"{re.escape(self.id)}(-|$)", p.name)})
+        if value in names:
+            names = [value]
+        require(len(names) < 2, f"{self.id} has several tasks, name one: {', '.join(names)}")
+        self.name = names[0] if names else None
+        self.task = self.root / ws["task"].format(name=self.name) if self.name else None
+        self.spec = self.task / ws.get("spec", "SPEC.md") if self.task else None
+        code = self.root / ws["code"].format(name=self.name) if self.name else None
+        found = sorted(p for p in code.iterdir() if (p / ".git").exists()) if code and code.is_dir() else []
+        rules = self.cfg.get("repos") or {}
+        # A checkout the config does not name is there to be read or built against.
+        self.repos = {p.name: (p, rules[p.name]) for p in found if (rules.get(p.name) or {}).get("base")}
+        self.reference = {p.name: p for p in found if p.name not in self.repos}
+
+    def heading(self):
+        text = self.spec.read_text() if self.spec and self.spec.is_file() else ""
+        found = re.search(rf"(?m)^#+ .*\b{re.escape(self.id)}\b.*$", text)
+        return text, found[0] if found else ""
+
+    def approved(self):
+        text, heading = self.heading()
+        require(text, f"no {self.spec.name if self.spec else 'spec'} for {self.id} yet")
+        require(heading, f"{self.spec} has no heading with {self.id}")
+        require(owner_approved(heading), f"spec of {self.id} not approved, its heading has no `· approved <date>`")
+        return dict(ticket=self.id, spec=str(self.spec), approved=True)
+
+    def status(self):
+        text, heading = self.heading()
+        steps = [dict(step=n, title=t.replace("✅", "").strip(), done="✅" in t)
+                 for n, t in re.findall(r"(?m)^### (\d+)\b[ .—-]*(.*)$", text)]
+        repos = {}
+        for name, (path, rule) in self.repos.items():
+            base = git(path, "merge-base", "HEAD", rule["base"])
+            repos[name] = dict(rule, path=str(path), branch=git(path, "branch", "--show-current"),
+                               fork=base, commits=int(git(path, "rev-list", "--count", f"{base}..HEAD")),
+                               dirty=git(path, "status", "--porcelain").splitlines())
+        return dict(ticket=self.id, name=self.name, workspace=str(self.root),
+                    task=str(self.task) if self.task else None, spec=str(self.spec) if text else None,
+                    approved=owner_approved(heading), steps=steps, repos=repos,
+                    read_only={k: str(p) for k, p in self.reference.items()})
+
+    def tree(self, expect):
+        require(self.repos, f"{self.id} has no checkouts")
+        state = {name: fingerprint(path) for name, path in
+                 {**{k: p for k, (p, _) in self.repos.items()}, **self.reference}.items()}
+        value = digest(state)[:16] + ":" + ",".join(f"{k}={v}" for k, v in state.items())
+        if expect:
+            old = dict(p.split("=") for p in expect.partition(":")[2].split(",") if "=" in p)
+            moved = [k for k in {**state, **old} if state.get(k) != old.get(k)]
+            require(not moved and expect == value, "code moved in: " + (", ".join(moved) or "unknown"))
+        return value
+
+    def clean(self):
+        require(self.repos, f"{self.id} has no checkouts")
+        bad = []
+        for name, (path, rule) in self.repos.items():
+            base = git(path, "merge-base", "HEAD", rule["base"])
+            new = git(path, "ls-files", "--others", "--exclude-standard").splitlines()
+            added = git(path, "diff", "--name-only", "--diff-filter=ACR", base).splitlines()
+            bad += [f"{name}: file {f}" for f in new + added if FILES.search(f)]
+            for line in git(path, "diff", "--unified=0", base).splitlines():
+                if line.startswith("+++ "):
+                    current = line[6:]
+                elif line.startswith("+") and WORDS.search(line):
+                    bad.append(f"{name}: {current} mentions the pipeline: {line[1:].strip()[:80]}")
+            for f in new:
+                try:
+                    if WORDS.search((path / f).read_text()):
+                        bad.append(f"{name}: {f} mentions the pipeline")
+                except (UnicodeDecodeError, OSError):
+                    pass
+            for subject in git(path, "log", "--format=%h %B", f"{base}..HEAD").splitlines():
+                if WORDS.search(subject):
+                    bad.append(f"{name}: commit message mentions the pipeline: {subject[:80]}")
+        require(not bad, "pipeline traces in the code:\n  " + "\n  ".join(bad))
+        return dict(ticket=self.id, clean=True, repos=list(self.repos))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("action", choices=["status", "approved", "tree", "clean"])
+    parser.add_argument("ticket")
+    parser.add_argument("--expect", help="tree: fail unless every checkout still matches this value")
+    a = parser.parse_args()
+    try:
+        ticket = Ticket(Path.cwd().resolve(), a.ticket)
+        if a.action == "tree":
+            print(ticket.tree(a.expect))
+        else:
+            print(json.dumps(getattr(ticket, a.action)(), indent=2, ensure_ascii=False))
+        return 0
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
+        print(f"[ticket] {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

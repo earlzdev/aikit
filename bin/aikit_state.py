@@ -20,6 +20,14 @@ def identifier(name):
     return name
 
 
+APPROVED = re.compile(r"(?i)(approved|утвержд[её]н[аоы]?)\s+(\d{4}-\d\d-\d\d|\d\d\.\d\d\.\d{4})\b")
+
+
+def owner_approved(heading):
+    """The owner's yes is a dated part of the heading: `· approved 2026-12-22`."""
+    return any(APPROVED.match(part.strip()) for part in heading.split("·")[1:])
+
+
 def inside(root, name):
     root = root.resolve()
     path = root / name

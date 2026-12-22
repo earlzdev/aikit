@@ -176,6 +176,9 @@ git:
   pr: true
 ```
 
+Work tickets across several shared repositories use a `workspace` block instead:
+[ticket mode](ticket-mode.md).
+
 Optional [behavior journeys](journeys.md) use `spec.journeys: spec`.
 [Worktree settings](worktrees.md) are optional. The skills pass configuration
 to helpers as flags. Existing sequential plans need no new settings.

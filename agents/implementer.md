@@ -60,7 +60,7 @@ verification gate before any checkpoint. This overrides steps 3–4 below.
 
 ## Procedure
 
-1. Read `aikit.yml`, the project's `CLAUDE.md` if it has one, and the rulebook
+1. Read `aikit.yml` (at the path in your brief when it is not in this repository), the project's `CLAUDE.md` if it has one, and the rulebook
    of every zone you touch. Read the step-notes file if you were given one:
    earlier steps of this milestone leave their conventions there.
 2. Build the step. Follow the rulebooks. Match the surrounding code's idiom,

@@ -213,6 +213,17 @@ Both use the [same plan](docs/worktrees.md). Manual claims stay separate.
 Each worker stops before integration. Review and walk the combined product
 in a separate checkout before merging. Existing autopilot stays sequential.
 
+## Work tickets in shared repositories
+
+```
+/aikit:ticket KEY-123            # spec → review → your yes → build → acceptance
+```
+
+For code that is not yours alone. The spec, notes and evidence stay in a private
+task folder, one ticket may change several repositories, and a program checks
+that nothing of aikit got into their code or commits.
+[How to set it up](docs/ticket-mode.md).
+
 ## Read diagrams, not code
 
 Optional, chosen at `/aikit:init`; the `spec` block in `aikit.yml` turns it on.
@@ -300,9 +311,9 @@ contents.
 ## What ships
 
 ```
-skills/     init · plan · spec · review · worktree · step-loop · acceptance-loop · autopilot · stats · security-audit
+skills/     init · plan · spec · review · worktree · step-loop · acceptance-loop · autopilot · ticket · stats · security-audit
 agents/     spec-reviewer · implementer · reviewer · acceptance · spec-writer · security-*
-bin/        verdict (the gate) · drive (browser hands) · probe · spec (the spec check and freeze)
+bin/        verdict (the gate) · drive (browser hands) · probe · spec (the spec check and freeze) · ticket
 hooks/      the spec freeze — denies edits to approved diagrams during a build
 docs/       pipeline*.html · steploop*.html — the two animations, regenerable
 ```

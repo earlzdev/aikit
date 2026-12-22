@@ -2,6 +2,21 @@
 
 Newest first. What changed, and why.
 
+## 0.14.0 — 2026-12-23
+
+### Tickets in shared repositories
+
+- **`/aikit:ticket KEY-123`** runs the pipeline on a tracker ticket in shared
+  repositories: `SPEC.md`, its review, the owner's yes, steps with an independent
+  reviewer, acceptance, hand-over. One ticket may change several repositories.
+- **Nothing of aikit lands in the code.** The config sits in a workspace above the
+  checkouts, and the spec, notes and evidence in the ticket's private task folder.
+  `bin/ticket clean` fails on a pipeline file or mention in the code or commits.
+- `bin/ticket` also finds the task and its checkouts, checks the approval, and
+  fingerprints every checkout around an acceptance run.
+
+New: `skills/ticket`, `bin/ticket`, `docs/ticket-mode.md`. Claude Code only.
+
 ## 0.13.0 — 2026-12-22
 
 ### Only approved specs start, and specs out of order

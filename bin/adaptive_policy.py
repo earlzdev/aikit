@@ -59,25 +59,30 @@ def matches(path, patterns):
     return any(fnmatch.fnmatchcase(path, p) for p in patterns)
 
 
-def load_config(path):
+def load_yaml(path):
+    """JSON directly, YAML through PyYAML or Ruby."""
     raw = path.read_text()
     try:
-        cfg = json.loads(raw)
+        return json.loads(raw)
     except json.JSONDecodeError:
         try:
             import yaml
         except ImportError:
             parser = "require 'yaml'; require 'json'; puts JSON.generate(YAML.safe_load(STDIN.read))"
             try:
-                cfg = json.loads(subprocess.check_output(["ruby", "-e", parser], input=raw,
+                return json.loads(subprocess.check_output(["ruby", "-e", parser], input=raw,
                                                          text=True, timeout=10))
             except FileNotFoundError:
                 raise ValueError("use PyYAML, Ruby, or an equivalent JSON policy via --config")
         else:
             try:
-                cfg = yaml.safe_load(raw)
+                return yaml.safe_load(raw)
             except yaml.YAMLError as exc:
                 raise ValueError(str(exc)) from exc
+
+
+def load_config(path):
+    cfg = load_yaml(path)
     require(isinstance(cfg, dict) and cfg.get("adaptive", {}).get("enabled") is True,
             "adaptive.enabled must be true")
     checks = cfg["checks"]

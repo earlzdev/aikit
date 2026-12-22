@@ -13,7 +13,7 @@ import sys
 import time
 from pathlib import Path
 
-from aikit_state import digest, identifier, inside, lock, read, require, write
+from aikit_state import digest, identifier, inside, lock, owner_approved, read, require, write
 
 
 def git(cwd, *args):
@@ -22,13 +22,9 @@ def git(cwd, *args):
     return p.stdout.strip()
 
 
-APPROVED = re.compile(r"(?i)(approved|утвержд[её]н[аоы]?)\s+(\d{4}-\d\d-\d\d|\d\d\.\d\d\.\d{4})\b")
-
-
 def approved(key, body):
-    """The owner's yes is a dated part of the heading: `· approved 2026-12-22`."""
     heading = re.search(rf"(?m)^## [→✅] {key}\b.*$", body)
-    return bool(heading) and any(APPROVED.match(part.strip()) for part in heading[0].split("·")[1:])
+    return bool(heading) and owner_approved(heading[0])
 
 
 def unapproved(key, task):
