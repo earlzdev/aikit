@@ -180,7 +180,7 @@ class ControllerTests(unittest.TestCase):
         result = self.invoke()
         for call in result["calls"]:
             if call["role"] != "classifier":
-                self.assertIn("done-when block and Architecture line in PLAN.md", Path(call["path"]).with_suffix(".txt").read_text())
+                self.assertIn("Behaviour, Technical design, Contracts and Risks sections in PLAN.md", Path(call["path"]).with_suffix(".txt").read_text())
 
     def test_builder_question_reaches_the_owner(self):
         self.prepare()

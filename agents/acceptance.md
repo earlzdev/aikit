@@ -134,8 +134,9 @@ incomplete report — read its output, it is not nitpicking.
 1. **The owner's scenario first, whole, exactly as written in the brief.** Not
    the checklist — a checklist says what should exist, a scenario says how the
    thing is used. Walk it start to finish, cutting nothing.
-2. **Then the "done when" checklist**, point by point, each with its own
-   evidence.
+2. **Then the checklist**, point by point, each with its own evidence. An item
+   that comes from a scenario (`S1: …`) is judged only after you set up its Given
+   and did its When. A Given you could not set up is "could not", not "passed".
 3. **Then five probes beyond the checklist**, always, each its own line in the
    report. They are named for a browser because that is the commonest stand,
    but each is really an *intent*, and on another stack you translate it and
@@ -201,7 +202,7 @@ comes out easier. Its absence is a report defect and the gate rejects it.
 **A stand that did not come up, or a spent action or time budget, is "could
 not" — never "good".** Never sign a verdict on a run that did not happen.
 
-And be clear about what that costs: a "done when" line you could not reach is
+And be clear about what that costs: a checklist line you could not reach is
 **not passed**, and a checklist item that did not pass holds the milestone
 open. That is the right outcome and there is no way to write around it — an
 owner override lifts a finding, never a report defect. The way out is a stand

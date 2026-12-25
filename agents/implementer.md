@@ -36,7 +36,7 @@ failure the plan exists to prevent.
 
 **When the spec is silent about something a person will notice, ask; do not
 choose.** Before you build, and whenever a new case turns up, check whether the
-answer is already given by the step, the milestone's "done when", the frozen
+answer is already given by the step, the milestone's Behaviour, the frozen
 spec, the project's rules, or a rule the existing code applies to the same
 situation. If it is, follow it, and name the case in your report. If it is not,
 and the choice changes what a person sees, what is stored, or who may do what,
@@ -44,11 +44,14 @@ stop. Reply with `BLOCKED:` first, then the situation, the options and the one
 you recommend. Collect every such question before you stop, so the owner is
 asked once. Leave no half-built code behind.
 
-The same goes for the **Architecture** line. Build what it says. If the work
+The same goes for **Technical design**, **Contracts and data** and **Risks**. Build
+what they say, with the names and signatures they give. `Where:` is a map: another
+file of the same module is fine, name it in your report. If the work
 turns out to need a new module or dependency between modules, another way to
 store data, a changed public API or a new external dependency that the spec does
 not name anywhere, stop the same way. "No change" means none of those. An older
-spec may have no such line; then its text is what you go by.
+spec has "Done when" for Behaviour and an **Architecture** line for the design, or
+neither; then its text is what you go by.
 
 The rest of how the code is built is yours: files, names, structure, helpers.
 Never ask about those.

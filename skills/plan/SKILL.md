@@ -1,6 +1,6 @@
 ---
 name: plan
-description: Keep the long-term plan (spec/PLAN.md, a list of milestones) and write the spec of the milestone that comes next — behaviour, architecture, steps, and an explicit yes or no on acceptance — for the owner to approve before anything is built. Use before building anything larger than one step, and to keep the plan honest as work lands.
+description: Keep the long-term plan (spec/PLAN.md, a list of milestones) and write the spec of the milestone that comes next — behaviour, technical design, steps, and an explicit yes or no on acceptance — for the owner to approve before anything is built. Use before building anything larger than one step, and to keep the plan honest as work lands.
 ---
 
 # plan — break the work into milestones a machine can finish and a person can check
@@ -12,7 +12,7 @@ operations below. Explicit owner restrictions always take precedence.
 <!--
 WHAT: authors and maintains the plan file every other aikit skill reads.
 WHY:  autopilot needs a unit of work with an end. "Build the feature" has no
-      end; a milestone with a written "done when" does. The checklist is not
+      end; a milestone with a written Behaviour section does. The checklist is not
       bureaucracy — it is the acceptance agent's only specification, and the
       only thing that makes "done" a fact rather than an opinion.
 HOW:  §1 shape, §2 how to split, §3 the two gates, §4 keeping it honest.
@@ -104,7 +104,7 @@ movement.
 
 For manual or parallel worktrees, identify dependencies, shared contracts and
 scarce resources in the scheduling lines. Keep IDs stable in both plan formats. For spec.journeys link the proposed
-capabilities and journey IDs in the Diagrams line. Require acceptance for behavior
+capabilities and journey IDs in Behaviour instead of copying their cases. Require acceptance for behavior
 changes. Keep the owner's scenario as extra context for the generated walk.
 
 ## 1. The shape
@@ -112,7 +112,7 @@ changes. Keep the owner's scenario as extra context for the generated walk.
 Two levels, and the distinction is load-bearing:
 
 - **Milestone** (`##`) — a numbered chunk of user-visible change with its own
-  "done when" block. It is the unit that goes through acceptance and the unit
+  Behaviour section. It is the unit that goes through acceptance and the unit
   that merges.
 - **Step** (`###`) — a piece of a milestone that one pass of work can finish.
   It is the unit that goes through step-loop.
@@ -125,48 +125,68 @@ existing file wins.
 
 **Before you write a spec, read [spec-format](../../docs/spec-format.md)**: every
 section of `M<n>.md`, a whole example, and vague criteria next to checkable
-ones. [plan-format](../../docs/plan-format.md) is the same for the plan.
+ones. It is the authority on what goes where. [plan-format](../../docs/plan-format.md) is the same for the plan.
 
 ```markdown
 ## → M57 — A new client's file carries its card data · planned 2026-09-07 · approved 2026-09-08
 
-<Why, and what changes, in prose. "Why" matters more than "what": it is what the
-acceptance agent uses to tell a deliberate omission from an unfinished one.
-Name what is left out on purpose.>
+**Product**
+<Who needs it and why, and what is left out on purpose. 2–4 lines.>
 
-**Done when**
-<The behaviour, one line each: what a person gets, the rules and limits, what
-happens when something is refused, missing or fails. Not "the code is written".
-The acceptance agent walks this block point by point.>
+**Behaviour**
 
+S1. <title>
+Given: <the starting state, with real numbers>
+When: <one action>
+Then: <one observable outcome; repeat the line for the next one>
+
+Rules:
+- <limits, refusals and what must not happen, one per line>
+
+**Technical design**
+Now: <how the part being changed works today>
+Change: <the solution, or "no change">
+Where: <files expected to change>
+Alternative: <only a real one, and why it lost>
+Diagrams: <only with a `spec` block>
+
+**Contracts and data**
+<API, schema, migrations, events, dependencies. Omit when none change.>
+
+**Risks**
+<what goes wrong → what prevents it. Omit when there are none.>
+
+**Checks**
+E2E: <tests by name and the scenarios they cover, or "none" and why>
 acceptance: yes
-<The owner's scenario, in words: how a person actually uses this. Required
-whenever acceptance is yes.>
+<The owner's scenario, in words. Required whenever acceptance is yes.>
 
-**Architecture:** <"no change", or 1–5 lines: what is added or changed, and why
-this way. See below.>
-
-**Diagrams:** <only with a `spec` block — the scenarios this milestone draws or
-changes, new endpoints, the rule-ID range. One line.>
-
-**E2E:** <the tests that must be green, by name, or "none">
-
-### M57.1 — The parser accepts the card block
+### M57.1 — The parser accepts the card block (S1)
 ### M57.2 — The web form writes it back
 ```
 
-The order is for the owner: what they decide comes first, the work comes last.
-A spec written before this order existed keeps its own. Older ones also name the
-diagrams line `**Spec:**`; it means the same.
+Section names are bold lines, never `##` headings: `bin/autopilot` and
+`bin/worktree` cut the plan at `##`. A spec written before this format keeps its
+own shape: its "Done when" is Behaviour, its **Architecture** line is Technical
+design, its `**Spec:**` line names the diagrams.
 
 **`· approved <date>` goes into the heading when the owner says yes, and only
 then.** `bin/worktree` and the adaptive controller refuse to start a milestone
 without it, so it is written exactly like this: a part of the heading, between
-`·` marks, with the date. `утверждено <дата>` counts too. A change to behaviour or
-architecture after that removes it until the owner agrees again.
+`·` marks, with the date. `утверждено <дата>` counts too. A change to
+Behaviour, Technical design or Contracts and data after that removes it until the
+owner agrees again. Correcting a path in `Where:` does not.
 
-**The architecture line is about choices that are expensive to undo.** Write
-"no change" unless the milestone:
+**Behaviour is for the owner and for acceptance, Technical design is for the owner
+and the builder.** The first is written in what a person sees. The second is
+written in the code's own names, after reading that code. Acceptance never gets the
+second, so a rule stated only there is never walked.
+
+**Technical design is specific, and stops at what is visible outside a module or
+expensive to undo.** Name the modules, the key functions with their signatures, the
+stored data, the transaction, the files. Leave private helpers and the inside of a
+class to the builder: written here, they are out of date after the first step.
+"No change" is right only when the milestone does none of these:
 
 - adds, removes or splits a service, module or screen flow, or makes one depend
   on another it did not depend on;
@@ -174,24 +194,14 @@ architecture after that removes it until the owner agrees again.
 - changes a public API, or adds an external dependency;
 - departs from the project's rules or from an earlier decision.
 
-Then say what was chosen and why, and the alternative when it was a real one:
+**No filler.** A line that cannot be wrong is cut. An optional section with nothing
+to say is left out, not filled with "none expected".
 
-```markdown
-**Architecture:** gifts go to a new `gifts` table, not into `history`: the daily
-limit needs a sum by date, and `history` has none.
-```
-
-No classes, file lists or signatures: the builder settles those with the code in
-front of them. How code is written in general belongs in the project's
-rulebooks, not in every spec.
-
-Use the words from `plan.markers` rather than the English above — a project
-whose plan is Russian writes `**Готово, когда**` and `приёмка: да`, and the
-markers config is what tells every skill where to look. `**E2E:**` is the one
-exception: it has no marker because nothing looks for it mechanically, so keep
-it in that literal form whatever language the plan is in. The architecture and
-diagrams lines take the plan's language (`**Архитектура:** без изменений`), and
-so does the approval mark (`· утверждено <дата>`).
+Use the words from `plan.markers` rather than the English above: `done_when` is the
+name of the Behaviour section, `acceptance` the acceptance line. The other section
+names take the plan's language, as listed in spec-format, and so does the approval
+mark (`· утверждено <дата>`). `Given:`, `When:`, `Then:` and `E2E:` keep that literal
+form in every language.
 
 **Mark state in the heading — `→` planned, `✅` done, each with its date — and
 that glyph is not decoration.** It is what `plan.markers.milestone` keys on, so it
@@ -209,14 +219,14 @@ milestone deleted after landing takes its reasoning with it.
 ## 2. How to split
 
 **A milestone ends in something a person can see.** If you cannot write its
-"done when" as a sentence about what becomes true for a user, it is not a
+title as a sentence about what becomes true for a user, it is not a
 milestone — it is a step, and it belongs inside one.
 
-**Behaviour goes in "done when", work goes in the steps.** "Done when" is the
-spec: what a person gets, the rules and limits, what happens when something is
+**Behaviour goes in Behaviour, work goes in the steps.** That section says
+what a person gets, the rules and limits, what happens when something is
 refused or fails. A step says what to build and in what order. A rule buried in
 a step is one the owner approves without reading and acceptance never walks, so
-the owner must be able to approve the behaviour from that block alone. State
+the owner must be able to approve the behaviour from that section alone. State
 each rule once: a step may point at it, not repeat it with its own wording.
 
 **A step is one pass of work.** If a step needs its own plan, it is a
@@ -271,14 +281,14 @@ line is never a default of "no".
   agent was judged against; rewriting it destroys the record.
 - A "general rules" section at the top of the file, for constraints that apply
   to every milestone below, saves repeating them in each one. It is a `##`
-  heading with **no status glyph**, so it is not a milestone and needs no "done
-  when" and no acceptance line — that is the case the status-glyph marker
+  heading with **no status glyph**, so it is not a milestone and needs no
+  Behaviour and no acceptance line — that is the case the status-glyph marker
   exists to exclude.
 - **Commit the plan when you write it**, before the approval gate. A plan that
   exists only in a conversation is lost with the conversation. The commit is
   not the approval: approval is the owner saying yes, and `autopilot` asks when
   it cannot tell that it has one.
-- **`**E2E:**` may say `none`** — but say which `none` it is. "This project has
+- **`E2E:` may say `none`** — but say which `none` it is. "This project has
   no end-to-end suite" and "this milestone needs no e2e" read identically and
   mean different things, so name the gate that does apply instead of leaving a
   reader to wonder whether a suite was forgotten.
@@ -295,7 +305,7 @@ line is never a default of "no".
    person can see.
 4. **The spec of the next milestone** (§1), or of the ones the owner named (§0,
    out of order). Read the code it touches and the project's rules before you write the
-   architecture line: "no change" is a claim about that code. With
+   Technical design: `Now:` and "no change" are claims about that code. With
    `plan.milestones` set the spec is its own file, linked from the plan (§0);
    without it, a section of the plan file. Do not draw the diagrams here. The
    `spec` skill draws them when the milestone opens.
@@ -304,7 +314,7 @@ line is never a default of "no".
    Follow [spec-review](../../docs/spec-review.md). You wrote it, so you are the
    last one to see what it leaves out.
 6. Present it for approval: the review's questions first, then the behaviour,
-   the architecture line and the acceptance line you proposed. Do not start
+   the technical design with its contracts and risks, and the acceptance line you proposed. Do not start
    building. On a yes, put `· approved <date>` in the heading and commit.
 
 Two things people ask that the shape above does not answer. **Numbering** on a

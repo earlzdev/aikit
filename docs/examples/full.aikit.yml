@@ -17,7 +17,7 @@ plan:
     # distinction the whole plan format rests on.
     milestone: "^## [→✅]"
     step: "^### "
-    done_when: "Готово, когда"
+    done_when: "Поведение"
     acceptance: "приёмка"
     yes: "да"
     no: "нет"

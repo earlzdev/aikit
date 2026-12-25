@@ -78,7 +78,7 @@ Write `<T>/SPEC.md` in `language`, in the shape of
   `### 1 — android: …`. Order them so that each builds on what is finished: a
   library before the application that uses it. If a library must be published
   for the application to build, that is a step, and publishing is the owner's
-  to allow: name it in **Architecture**.
+  to allow: name it in **Technical design**.
 - With `acceptance.devices` in the config, add a **Devices** line after
   acceptance: which of them this ticket needs, and why if not the default.
 - Read the code in every repository before you write. If another one is needed,
@@ -91,7 +91,7 @@ A ticket that is several independent changes: say so and propose the split.
 checkout.
 
 **Then stop for the owner**: the questions first, then the behaviour, the
-architecture, the acceptance and devices you propose. Do not build. On a yes,
+technical design with its contracts and risks, the acceptance and devices you propose. Do not build. On a yes,
 write their answers into the spec, put `· approved <date>` in the heading, and
 go on. A later change to behaviour or architecture removes the mark until they
 agree again.

@@ -40,7 +40,7 @@ plan:
     # format rests on.
     milestone: "^## [→✅]"
     step: "^### "
-    done_when: "Готово, когда"
+    done_when: "Поведение"     # the name of the Behaviour section
     acceptance: "приёмка"
     # Quoted KEYS on purpose: under YAML 1.1 — which PyYAML still speaks —
     # bare `yes:` and `no:` parse as the booleans true and false, so the two
@@ -196,8 +196,10 @@ acceptance, steps are the unit that goes through review, and a marker that
 matches both silently turns every step into a milestone. Keying on the status
 glyph is what keeps them apart. The defaults above are the Russian
 wording of the project this pipeline grew in; a project writing its plan in
-English sets `done_when: "Done when"`,
-`acceptance: "acceptance"`, `yes: "yes"`, `no: "no"`.
+English sets `done_when: "Behaviour"`,
+`acceptance: "acceptance"`, `yes: "yes"`, `no: "no"`. A project set up earlier may
+keep `Готово, когда` or `Done when` here: new specs then use those words as the
+name of the section.
 
 **`zones[].paths`** — a **routing key, not a permission fence.** It answers
 "which `verify` and which `rulebook` apply to this change", and nothing more.

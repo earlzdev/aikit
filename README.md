@@ -161,17 +161,19 @@ spec/
 A milestone gets its spec when its turn comes, or earlier if you ask. The
 spec is what you approve, in this order:
 
-- **Done when** — the behaviour: what a person gets, the rules, the refusals;
-- **acceptance** — yes or no, and how a person will use it;
-- **Architecture** — "no change", or what changes in modules, stored data or
-  public API, and why;
-- the steps.
+1. **Product** — why, and what is left out;
+2. **Behaviour** — Given/When/Then scenarios, plus the limits and refusals;
+3. **Technical design** — how it works now, what changes, in which files;
+4. **Contracts and data** — API, schema, migrations, when they change;
+5. **Risks** — what can break and what prevents it, when there is something;
+6. **Checks** — end-to-end tests, and whether a person's walk is needed;
+7. the steps.
 
 How it goes:
 
 1. `/aikit:plan` writes the plan and the next spec.
 2. A `spec-reviewer` reads the spec beside the code it will change: missing
-   cases, contradictions, loopholes, an architecture line that is not true.
+   cases, contradictions, loopholes, a technical design that does not match the code.
    What only you can decide comes back as a question.
 3. You answer and approve.
 4. `/aikit:autopilot` builds it step by step. A builder that meets something the

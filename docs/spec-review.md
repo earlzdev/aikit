@@ -72,12 +72,13 @@ confidently wrong, and a spec bent to satisfy a wrong finding is worse.
 - **A Critical or High that holds** — whoever wrote the text fixes it: the spec
   in this session, scenarios through a fresh `spec-writer` in draft mode. Make
   the smallest edit that closes the hole. Behaviour — a rule, a limit, a
-  refusal, an error a person sees — goes into "done when", each rule once; a
+  refusal, an error a person sees — goes into Behaviour, each rule once; a
   step keeps only the work. A spec that doubles in size under
   review has failed it.
 - **One that does not hold** — leave the text and record why. If that was every
   blocking finding, do not run round 2; show the owner both positions.
-- **An untrue architecture line** — correct it to what the work needs. The owner
+- **An untrue technical design** (sections 3 and 4) — correct it to what the work needs.
+  A wrong path in `Where:` is just fixed. The owner
   has to see it: in a spec already approved, this stops the run as a question.
 - **Medium** — fix it when it is one line, otherwise list it.
 - **A question** — the owner's. Never answer it yourself, and never turn your
@@ -94,7 +95,7 @@ gate. In an unattended run, or with `spec.gates.draft: auto`, stop and ask. The
 rest of the milestone waits: these questions are about what gets built, so
 work done before the answer may be the wrong work. Put the answers into the
 spec or the draft, then continue. An answer needs no further review unless it
-changes other steps. An answer is behaviour, so it goes into "done when" too.
+changes other steps. An answer is behaviour, so it goes into Behaviour too.
 
 **An approved text is not edited silently.** When autopilot opens a milestone
 the owner already approved, a fix that only removes a contradiction or makes a

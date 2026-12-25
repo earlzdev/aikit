@@ -18,7 +18,7 @@ plan:
     # distinction the whole plan format rests on.
     milestone: "^## [→✅]"
     step: "^### "
-    done_when: "Done when"
+    done_when: "Behaviour"
     acceptance: "acceptance"
     yes: "yes"
     no: "no"

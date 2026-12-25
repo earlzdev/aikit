@@ -258,7 +258,7 @@ class Finding:
 
 @dataclass(frozen=True)
 class Item:
-    """One line of the milestone's "done when" checklist, and its fate."""
+    """One line of the milestone's checklist, and its fate."""
 
     item: str
     passed: bool
@@ -317,7 +317,7 @@ def parse(data: Any) -> Report:
 
     raw_checklist = data.get("checklist")
     if not isinstance(raw_checklist, list) or not raw_checklist:
-        raise BadReport("`checklist` is empty: the \"done when\" block was not walked")
+        raise BadReport("`checklist` is empty: the milestone's Behaviour was not walked")
     checklist = []
     for i, raw in enumerate(raw_checklist):
         if not isinstance(raw, dict):
@@ -461,7 +461,7 @@ def defects(report: Report, *, require_db: bool = True,
             "checklist items that did not pass: "
             + "; ".join(f'"{f}"' for f in failed[:5])
             + ("…" if len(failed) > 5 else "")
-            + '. The milestone\'s "done when" is not met'
+            + '. The milestone\'s checklist is not met'
         )
 
     everything = [e for item in report.checklist for e in item.evidence]
@@ -715,7 +715,7 @@ TEMPLATE: dict[str, Any] = {
     "round": 1,
     "checklist": [
         {
-            "item": "<one line of the milestone's \"done when\" block, verbatim>",
+            "item": "<one item of the checklist in your brief, verbatim>",
             "passed": True,
             "evidence": ["screen:007-saved.png", "db:SELECT … → 1 row, config updated"],
         }

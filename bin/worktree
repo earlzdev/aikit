@@ -35,7 +35,7 @@ def unapproved(key, task):
 
 
 def plan(root, filename, split):
-    """Titles and done-when text can use any language. IDs and metadata are stable."""
+    """Titles and section text can use any language. IDs and metadata are stable."""
     source = inside(root, filename)
     text = source.read_text()
     entries = {}

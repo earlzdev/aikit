@@ -122,7 +122,7 @@ that needed it was the reviewer.
 
 For each milestone in plan order, oldest unfinished first:
 
-**A. Open it.** Run the approval check of §1 for this milestone. Read the milestone whole — text, reasoning, steps, "done when",
+**A. Open it.** Run the approval check of §1 for this milestone. Read the milestone whole — every section of the spec, the steps,
 the acceptance line and the scenario. If the acceptance line is missing, stop
 and ask (see the `acceptance-loop` skill: a missing line is not a "no").
 
@@ -182,7 +182,8 @@ time in the milestone the spec is reconciled — never per step.
 spec synced):
 
 - acceptance **yes** → invoke the `acceptance-loop` skill with the milestone's
-  number, full text, checklist, scenario and `acceptance.rounds` — plus the
+  number, Product and Behaviour (never the technical sections or the steps),
+  checklist, scenario and `acceptance.rounds` — plus the
   sync's **screens to capture**, when there is one. Its verdict decides whether
   this milestone may close.
 - acceptance **no** → skip to D, and say in the report that this milestone

@@ -157,7 +157,8 @@ changes, say so before proceeding.
 **Delegated** — spawn the `implementer` agent. Its brief is:
 
 1. the task, verbatim — never a paraphrase — and, inside a milestone, its
-   "done when" block and **Architecture** line, verbatim: the rules live there,
+   Behaviour, Technical design, Contracts and data, and Risks sections, verbatim
+   ("Done when" and Architecture in an older spec): the rules live there,
    not in the step;
 2. the milestone or surrounding context it belongs to, so it knows what the
    step is *for* without being told how to write it;
@@ -216,7 +217,7 @@ its agent id to the step's list beside the implementer's — Phase 4 closes ever
 id on it. Its prompt MUST contain:
 
 1. The original task, verbatim — never a paraphrase — with the milestone's
-   "done when" block and Architecture line when there is one, and the cases the implementer named in
+   Behaviour, Technical design, Contracts and Risks when there are any, and the cases the implementer named in
    its report as settled by existing rules.
 2. The diff range: `git diff <baseline>..HEAD`. The reviewer reads files
    itself; do not paste file contents into the prompt.

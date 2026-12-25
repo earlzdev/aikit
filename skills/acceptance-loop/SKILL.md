@@ -59,7 +59,7 @@ key out of `aikit.yml` yourself. It is the directory holding `bin/`, not
 ## When this phase exists, and when it does not
 
 **Only when the milestone's plan entry says so** — the line matched by
-`plan.markers.acceptance` inside its "done when" block, and nothing else.
+`plan.markers.acceptance` in the milestone, and nothing else.
 
 - acceptance **yes** → the phase is MANDATORY. It cannot be skipped. A stand
   that did not come up, a spent budget, an agent that did not get there — all
@@ -76,8 +76,13 @@ says how the thing is used. No scenario — ask, do not invent one.
 
 ## Inputs, stated by whoever invokes this skill
 
-- **Milestone** — its number and its FULL TEXT, reasoning included.
-- **Checklist** — that milestone's "done when" block, verbatim.
+- **Milestone** — its number, title, **Product** and **Behaviour**, verbatim.
+  Nothing from Technical design, Contracts and data, Risks, `E2E:` or the steps:
+  they name files, tables and functions. For an older spec: its reasoning and
+  "Done when", without the Architecture, diagrams and E2E lines or the steps.
+- **Checklist** — one item per `Then:` line, its text verbatim after the
+  scenario's ID (`S1: Ann has 20, Bob has 40`), and one per line under `Rules:`,
+  verbatim. In an older spec, one per "Done when" line.
 - **The owner's scenario** — in words, from the milestone.
 - **Round cap** — `acceptance.rounds`, default 3.
 - **Screens to capture** — optional; the spec sync's list, when the project
@@ -96,10 +101,10 @@ which the project already has.
 **The brief is exactly four things**, and nothing beyond them (the agent is
 stateless; the whole context is handed over on every run):
 
-1. the milestone's text with its reasoning — "why" is what separates an
+1. the milestone's Product and Behaviour, as cut above — "why" is what separates an
    unfinished thing from a deliberate decision; without it, a capability that
    is absent *on purpose* gets filed as a bug;
-2. the "done when" checklist;
+2. the checklist;
 3. the owner's scenario, in words;
 4. the hands and the truth source — from `acceptance.hands` and
    `acceptance.truth`, whether those are commands, MCP tools or a skill —

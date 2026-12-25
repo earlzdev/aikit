@@ -37,7 +37,7 @@ A test carrying a rule ID is a useful clue. It cannot supply an observed walk.
 
 ## Change one capability
 
-The plan owns motivation, tasks and done-when criteria. Keep optional proposal
+The plan owns motivation, tasks and the rules no journey states. Keep optional proposal
 or design notes and ADR references in SPEC/changes/M12/. Start from a copy of
 each affected capability at `SPEC/changes/M12/capabilities/<name>/spec.md`.
 Edit only those copies. The helper computes the delta including renames by ID.
@@ -71,7 +71,7 @@ blocks. Without --change this checks the current catalogue.
    Append the same --tree-ignore flags to both commands and the gate. Include
    the configured tracker glob for bookkeeping written after acceptance.
 2. Pass the JSON to the blind acceptance agent as part of the owner scenario.
-   Check product wording for leaks first. Retain the original done-when lines
+   Check product wording for leaks first. Retain the milestone's own rules
    and exploratory probes. The report echoes walk_id at its top level and
    adds one ordinary checklist item per generated label verbatim, with passed
    and capture evidence. The agent never reads a spec or implementation file.

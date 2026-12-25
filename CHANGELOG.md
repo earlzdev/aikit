@@ -2,6 +2,21 @@
 
 Newest first. What changed, and why.
 
+## 0.15.0 — 2026-12-25
+
+### A spec in seven sections, with the technical design in it
+
+- **A spec now says how it is built, not only how it behaves**: Product, Behaviour,
+  Technical design, Contracts and data, Risks, Checks, steps. The old format
+  forbade signatures and file lists, so the owner first saw the technical
+  solution in the code.
+- **Behaviour uses Given/When/Then** for cases that depend on a starting state, and
+  a plain list for limits and refusals. Until now only journeys had them.
+- **The acceptance agent gets Product and Behaviour only.** It used to get the whole
+  milestone text, which would now tell it how the thing was built.
+- The spec reviewer checks the technical design against the code. Specs in the old
+  format, and projects with the old `plan.markers.done_when`, keep working.
+
 ## 0.14.0 — 2026-12-23
 
 ### Tickets in shared repositories

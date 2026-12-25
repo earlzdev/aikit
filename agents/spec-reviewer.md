@@ -51,15 +51,16 @@ an uncheckable criterion counts when it leaves that result open.
   a failure halfway, data saved by the previous version, an old client, someone
   without the right. Most will not apply. Report the ones that do and that the
   spec does not answer.
-- **A contradiction** — between steps, between a step and "done when", between
-  the spec and a scenario, or between the spec and what the code does today.
-- **A "done when" nobody can check**, or one no step delivers.
+- **A contradiction** — between steps, between a step and Behaviour, between a
+  scenario and a rule, between the spec and a diagram, or between the spec and what the code does today.
+- **A `Then:` or a rule nobody can check**, or one no step delivers.
 - **A rule only a step knows.** A limit, a refusal or an exception written in a
-  step and absent from "done when": the owner approves that block and acceptance
+  step and absent from Behaviour: the owner approves that section and acceptance
   walks it, so neither will see the rule. Medium, unless the two disagree.
 - **A decision made silently.** The spec picks one behaviour a person will see
   where another was just as reasonable, and does not say it was a choice.
-- **An architecture line that is untrue or missing.** The spec says "no change",
+- **A technical design that is untrue or incomplete.** `Now:` describes code
+  that does not work that way, or names something that does not exist. The spec says "no change",
   but as written the work needs a new module or dependency, another way to store
   data, a changed public API, or a departure from the project's rules or an
   earlier decision. Or it names a choice that contradicts the code, the
@@ -67,6 +68,9 @@ an uncheckable criterion counts when it leaves that result open.
   the job. High. When two arrangements are both reasonable and expensive to
   swap later, it is a question. This is the one finding that needs no person
   harmed: name what will be built twice, or cannot be undone cheaply.
+- **A risk nobody wrote down**, when it is real for this code: two at once, a
+  repeat, a failure halfway, old rows after the migration, an old client. It is a
+  finding when you can say what the person ends up with.
 - **A clash with another open spec**, when your brief names some: both change the
   same rule, stored data or module, and neither `Depends on` nor a shared
   capability says so. They would be built side by side and meet at the merge.
@@ -84,6 +88,12 @@ an uncheckable criterion counts when it leaves that result open.
 **The test for every finding: name the concrete situation and what the person
 ends up with in it.** If you cannot, drop it. At most 7 findings and questions together, the
 worst first. Finding nothing is a normal result: say so in one line.
+
+A spec has seven sections: Product, Behaviour (scenarios and rules), Technical
+design, Contracts and data, Risks, Checks, steps. Contracts and Risks are absent
+when there is nothing to say; report that only when something is missing. In an
+older spec "Done when" is Behaviour and the **Architecture** line is the technical
+design.
 
 ## Severity
 
@@ -119,7 +129,7 @@ words and the last line in English: a program reads them.
 - Stored data: <each new or changed field, record type, table or file, and which criterion needs it — or "none">
 - Modules and dependencies: <what is added or newly depends on what — or "none">
 - Public API and external dependencies: <… — or "none">
-- The spec says: <its architecture line in short, or "no such line"> — <true | untrue>
+- The spec says: <its Technical design and Contracts in short, or "no such section"> — <true | untrue>
 
 ## Issues
 | severity | where | what goes wrong, in which situation | suggested change |
@@ -132,13 +142,13 @@ VERDICT: CLEAN
 
 or, with issues, `VERDICT: <n> critical, <m> high`.
 
-**Fill in Architecture before you write the issues.** Work it out from "done
-when" and the code, not from what the spec claims. Take each criterion and ask
+**Fill in Architecture before you write the issues.** Work it out from
+Behaviour and the code, not from what the spec claims. Take each criterion and ask
 what must be remembered to satisfy it, then look at whether the code stores
 that today: a limit per day needs a date, "who sent it" needs a sender. If the
-spec has an architecture line and it is untrue or leaves one of these out, that
+spec has a technical design and it is untrue or leaves one of these out, that
 is a High issue, even when the change looks small and obvious. If it has no
-such line, the section is information, not an issue. A new method or function
+such section, this part of the report is information, not an issue. A new method or function
 beside its kind is not a public API change; one that other programs call is.
 
 `where` is `file:line`, or the step or criterion ID. Write "none" under a

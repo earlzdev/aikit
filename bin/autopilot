@@ -190,7 +190,7 @@ class Controller:
         if not self.args.task:
             # A step's text ends at the next heading, so only the last one carries
             # the rest of the milestone's spec, and never all of it.
-            context += (f"The milestone's done-when block and Architecture line in {self.source} hold the approved rules. "
+            context += (f"The milestone's Behaviour, Technical design, Contracts and Risks sections in {self.source} hold the approved rules (older specs: \"Done when\" and Architecture). "
                         "Read them. The lines this step implements bind it. Later steps cover the rest.\n")
         builder, feedback, review_round = None, "", 1
         seen, failures = set(), set()
